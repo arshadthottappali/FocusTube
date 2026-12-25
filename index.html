@@ -10,8 +10,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://www.youtube.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css?v=18">
 
     <!-- Open Graph / Social Sharing -->
     <meta property="og:title" content="FocusTube — Distraction-Free Learning from YouTube">
@@ -26,11 +26,12 @@
     <meta name="twitter:description" content="Convert YouTube playlists into structured courses with progress tracking.">
     <meta name="twitter:image" content="https://focus-tube-chi.vercel.app/og-image.png">
     <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
-    
+
     <!-- Firebase SDK (v8 Compat) -->
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+
     <!-- JSON-LD Structured Data -->
     <script type="application/ld+json">
     {
@@ -68,92 +69,128 @@
 
     <!-- ===== LANDING / ONBOARDING ===== -->
     <div id="landing-screen" class="screen">
-        <button class="landing-theme-toggle" id="landing-theme-toggle" title="Toggle theme">☀️</button>
-        <div class="landing-wrapper">
-            <div class="landing-left">
-                <span class="badge">Free · No Sign-Up Required · Cloud Sync Optional</span>
-                <h1>Learn without<br>distractions.</h1>
-                <p class="landing-desc">FocusTube converts any YouTube playlist into a structured course with progress tracking, timestamped notes, and zero distractions.</p>
-                
-                <div class="feature-pills">
-                    <div class="pill"><span class="pill-icon">📊</span> Progress Tracking</div>
-                    <div class="pill"><span class="pill-icon">📝</span> Timestamped Notes</div>
-                    <div class="pill"><span class="pill-icon">☁️</span> Cloud Sync</div>
-                    <div class="pill"><span class="pill-icon">🎓</span> Creator Mode</div>
-                </div>
+        <header class="landing-topbar">
+            <div class="topbar-brand">
+                <span class="logo-mark" aria-hidden="true">▶</span>
+                <span class="brand-wordmark">FocusTube</span>
             </div>
-            <div class="landing-right">
-                <div class="onboarding-card">
-                    <div class="role-tabs">
-                        <button class="role-tab active" id="learner-tab">Learner</button>
-                        <button class="role-tab" id="creator-tab">Creator</button>
-                    </div>
-                    <div id="learner-panel" class="role-panel active">
-                        <h3>Start your learning journey</h3>
-                        <p>All data stays in your browser. Optionally sign in with Google to sync across devices.</p>
-                        
-                        <button id="google-login-btn" class="btn-google">
-                            <svg class="google-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="18px" height="18px">
-                                <path fill="#FFC107" d="M43.611,20.083H42V20H24v8h11.303c-1.649,4.657-6.08,8-11.303,8c-6.627,0-12-5.373-12-12c0-6.627,5.373-12,12-12c3.059,0,5.842,1.154,7.961,3.039l5.657-5.657C34.046,6.053,29.268,4,24,4C12.955,4,4,12.955,4,24c0,11.045,8.955,20,20,20c11.045,0,20-8.955,20-20C44,22.659,43.862,21.35,43.611,20.083z"/>
-                                <path fill="#FF3D00" d="M6.306,14.691l6.571,4.819C14.655,15.108,18.961,12,24,12c3.059,0,5.842,1.154,7.961,3.039l5.657-5.657C34.046,6.053,29.268,4,24,4C16.318,4,9.656,8.337,6.306,14.691z"/>
-                                <path fill="#4CAF50" d="M24,44c5.166,0,9.86-1.977,13.409-5.192l-6.19-5.238C29.211,35.091,26.715,36,24,36c-5.202,0-9.619-3.317-11.283-7.946l-6.522,5.025C9.505,39.556,16.227,44,24,44z"/>
-                                <path fill="#1976D2" d="M43.611,20.083H42V20H24v8h11.303c-0.792,2.237-2.231,4.166-4.087,5.571c0.001-0.001,0.002-0.001,0.003-0.002l6.19,5.238C36.971,39.205,44,34,44,24C44,22.659,43.862,21.35,43.611,20.083z"/>
-                            </svg>
-                            Continue with Google
-                        </button>
-                        
-                        <div class="auth-divider"><span>OR</span></div>
-                        
-                        <p style="text-align:center; font-size: 0.85rem; margin-top: 0; margin-bottom: 0.75rem; color: var(--text-tertiary);">Continue without login (Local Storage Only)</p>
-                        <div class="form-stack">
-                            <label for="username-input">Your name</label>
-                            <input type="text" id="username-input" placeholder="e.g. Arun">
-                            <label for="focus-limit-input">Focus Limit (Active Courses)</label>
-                            <input type="number" id="focus-limit-input" value="5" min="1" max="50">
-                            <button id="save-name-btn" class="btn-primary" style="margin-top: 0.5rem;">Continue →</button>
+            <button class="landing-theme-toggle" id="landing-theme-toggle" title="Toggle light/dark mode">🌙 Dark</button>
+        </header>
+
+        <main class="landing-main">
+            <div class="landing-wrapper">
+                <div class="landing-left">
+                    <span class="eyebrow-label">Local-First Study Workspace</span>
+                    <h1>Turn YouTube playlists into structured study.</h1>
+                    <p class="landing-desc">Watch multi-part courses without algorithmic feeds or comments, track lesson completion automatically, and capture timestamped notes you can export anytime.</p>
+
+                    <div class="workflow-steps" aria-label="How FocusTube works">
+                        <div class="workflow-step">
+                            <span class="workflow-step-num">1</span>
+                            <div class="workflow-step-body">
+                                <strong>Import any public playlist</strong>
+                                <span>Paste a YouTube playlist link or ID — no account required.</span>
+                            </div>
+                        </div>
+                        <div class="workflow-step">
+                            <span class="workflow-step-num">2</span>
+                            <div class="workflow-step-body">
+                                <strong>Watch &amp; take timestamped notes</strong>
+                                <span>Auto-resumes where you left off with a side-by-side notes dock.</span>
+                            </div>
+                        </div>
+                        <div class="workflow-step">
+                            <span class="workflow-step-num">3</span>
+                            <div class="workflow-step-body">
+                                <strong>Stay focused &amp; export Markdown</strong>
+                                <span>Cap active courses to avoid tutorial overload and export clean study guides.</span>
+                            </div>
                         </div>
                     </div>
-                    <div id="creator-panel" class="role-panel">
-                        <h3>Shared courses temporarily unavailable</h3>
-                        <p>Sharing is paused while access protection is updated. Personal courses and optional cloud sync still work in Learner mode.</p>
-                        
-                        <div id="creator-login-section">
-                            <button id="creator-google-btn" disabled class="btn-google">
-                                <svg class="google-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="18px" height="18px">
+                </div>
+
+                <div class="landing-right">
+                    <div class="onboarding-card">
+                        <div class="role-tabs" role="tablist" aria-label="Workspace mode">
+                            <button class="role-tab active" id="learner-tab" role="tab" aria-selected="true">Learner Workspace</button>
+                            <button class="role-tab" id="creator-tab" role="tab" aria-selected="false">Creator Studio</button>
+                        </div>
+
+                        <div id="learner-panel" class="role-panel active" role="tabpanel">
+                            <h2>Start your workspace</h2>
+                            <p>Your courses and notes save locally in your browser immediately. Sign in optionally to sync across devices.</p>
+
+                            <button id="google-login-btn" class="btn-google" type="button">
+                                <svg class="google-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="18px" height="18px" aria-hidden="true">
                                     <path fill="#FFC107" d="M43.611,20.083H42V20H24v8h11.303c-1.649,4.657-6.08,8-11.303,8c-6.627,0-12-5.373-12-12c0-6.627,5.373-12,12-12c3.059,0,5.842,1.154,7.961,3.039l5.657-5.657C34.046,6.053,29.268,4,24,4C12.955,4,4,12.955,4,24c0,11.045,8.955,20,20,20c11.045,0,20-8.955,20-20C44,22.659,43.862,21.35,43.611,20.083z"/>
                                     <path fill="#FF3D00" d="M6.306,14.691l6.571,4.819C14.655,15.108,18.961,12,24,12c3.059,0,5.842,1.154,7.961,3.039l5.657-5.657C34.046,6.053,29.268,4,24,4C16.318,4,9.656,8.337,6.306,14.691z"/>
                                     <path fill="#4CAF50" d="M24,44c5.166,0,9.86-1.977,13.409-5.192l-6.19-5.238C29.211,35.091,26.715,36,24,36c-5.202,0-9.619-3.317-11.283-7.946l-6.522,5.025C9.505,39.556,16.227,44,24,44z"/>
                                     <path fill="#1976D2" d="M43.611,20.083H42V20H24v8h11.303c-0.792,2.237-2.231,4.166-4.087,5.571c0.001-0.001,0.002-0.001,0.003-0.002l6.19,5.238C36.971,39.205,44,34,44,24C44,22.659,43.862,21.35,43.611,20.083z"/>
                                 </svg>
-                                Sharing Paused
+                                Continue with Google
                             </button>
+                            <p id="cloud-config-hint" class="cloud-hint" style="display:none;">Cloud sync is not configured on this host — local browser storage is ready below.</p>
+
+                            <div class="auth-divider"><span>Or start locally</span></div>
+
+                            <div class="form-stack">
+                                <div class="form-field">
+                                    <label for="username-input">Your Name</label>
+                                    <input type="text" id="username-input" placeholder="e.g. Arun" autocomplete="given-name">
+                                    <span id="username-error" class="field-error" role="alert">Please enter your name to set up your workspace.</span>
+                                </div>
+                                <div class="form-field">
+                                    <label for="focus-limit-input">Active Course Focus Limit</label>
+                                    <input type="number" id="focus-limit-input" value="5" min="1" max="50">
+                                    <span class="field-hint">Caps simultaneous in-progress courses so you finish what you start.</span>
+                                </div>
+                                <button id="save-name-btn" class="btn-primary" type="button" style="margin-top: 0.35rem;">Enter Workspace →</button>
+                            </div>
                         </div>
 
+                        <div id="creator-panel" class="role-panel" role="tabpanel">
+                            <h2>Shared courses temporarily unavailable</h2>
+                            <p>Sharing is paused while server-side access protection is updated. Personal courses and optional cloud sync remain active in Learner mode.</p>
+
+                            <div id="creator-login-section">
+                                <button id="creator-google-btn" disabled class="btn-google" type="button">
+                                    <svg class="google-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="18px" height="18px" aria-hidden="true">
+                                        <path fill="#FFC107" d="M43.611,20.083H42V20H24v8h11.303c-1.649,4.657-6.08,8-11.303,8c-6.627,0-12-5.373-12-12c0-6.627,5.373-12,12-12c3.059,0,5.842,1.154,7.961,3.039l5.657-5.657C34.046,6.053,29.268,4,24,4C12.955,4,4,12.955,4,24c0,11.045,8.955,20,20,20c11.045,0,20-8.955,20-20C44,22.659,43.862,21.35,43.611,20.083z"/>
+                                        <path fill="#FF3D00" d="M6.306,14.691l6.571,4.819C14.655,15.108,18.961,12,24,12c3.059,0,5.842,1.154,7.961,3.039l5.657-5.657C34.046,6.053,29.268,4,24,4C16.318,4,9.656,8.337,6.306,14.691z"/>
+                                        <path fill="#4CAF50" d="M24,44c5.166,0,9.86-1.977,13.409-5.192l-6.19-5.238C29.211,35.091,26.715,36,24,36c-5.202,0-9.619-3.317-11.283-7.946l-6.522,5.025C9.505,39.556,16.227,44,24,44z"/>
+                                        <path fill="#1976D2" d="M43.611,20.083H42V20H24v8h11.303c-0.792,2.237-2.231,4.166-4.087,5.571c0.001-0.001,0.002-0.001,0.003-0.002l6.19,5.238C36.971,39.205,44,34,44,24C44,22.659,43.862,21.35,43.611,20.083z"/>
+                                    </svg>
+                                    Sharing Paused
+                                </button>
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
-        </div>
+        </main>
     </div>
 
-    <!-- ===== CREATOR DASHBOARD ===== -->
+    <!-- ===== CREATOR DASHBOARD (PAUSED CONTAINMENT) ===== -->
     <div id="creator-dashboard-screen" class="screen">
         <nav class="topbar">
             <div class="topbar-brand">
-                <span>FocusTube</span> 🎓 Creator
+                <span class="logo-mark" aria-hidden="true">▶</span>
+                <span>FocusTube</span>
+                <span class="badge">Creator</span>
             </div>
-            <div class="nav-right" style="display:flex; align-items:center; gap:1rem;">
-                <button class="btn-ghost btn-sm" id="creator-theme-toggle" title="Toggle theme">☀️ Light</button>
+            <div class="topbar-meta">
+                <button class="btn-ghost btn-sm" id="creator-theme-toggle" type="button" title="Toggle theme">🌙 Dark</button>
                 <div class="avatar-wrapper">
-                    <div class="topbar-avatar" id="creator-avatar" title="Options" style="cursor:pointer; background: linear-gradient(135deg, var(--green), var(--accent));">C</div>
+                    <div class="topbar-avatar" id="creator-avatar" title="Account menu">C</div>
                     <div class="profile-dropdown" id="creator-dropdown">
                         <div class="profile-dropdown-header">
                             <span class="profile-name" id="creator-dropdown-name">Creator</span>
                             <span class="profile-role">Creator Studio</span>
                         </div>
                         <div class="profile-dropdown-body">
-                            <button class="dropdown-item" id="creator-switch-learner-btn">📚 Learner Dashboard</button>
-                            <button class="dropdown-item logout-item" id="creator-logout-btn" style="color: #ef4444; border-top: 1px solid var(--border); margin-top: 0.5rem; padding-top: 0.75rem;">🚪 Sign Out</button>
+                            <button class="dropdown-item" id="creator-switch-learner-btn" type="button">📚 Learner Workspace</button>
+                            <div class="dropdown-divider"></div>
+                            <button class="dropdown-item danger-item" id="creator-logout-btn" type="button">🚪 Sign Out</button>
                         </div>
                     </div>
                 </div>
@@ -164,70 +201,60 @@
             <header class="dash-header">
                 <div>
                     <h1 id="creator-greeting">Creator Studio</h1>
-                    <p class="dash-subtitle">Shared-course management is paused. Personal learning is still available.</p>
+                    <p class="dash-subtitle">Shared-course management is paused. Personal learning remains available.</p>
                 </div>
-                <button id="creator-top-new-btn" class="btn-primary" style="display:none;">+ Create Course</button>
+                <button id="creator-top-new-btn" class="btn-primary" type="button" style="display:none;">+ Create Course</button>
             </header>
 
-            <!-- Insights Section -->
             <section class="activity-section">
-                <h2 class="section-title">Insights</h2>
                 <div class="activity-cards">
                     <div class="activity-card">
-                        <span class="activity-icon">👥</span>
+                        <span class="activity-icon" aria-hidden="true">👥</span>
                         <div>
                             <span class="activity-card-label">Total Students</span>
                             <span class="activity-card-value" id="creator-stat-students">0</span>
                         </div>
                     </div>
                     <div class="activity-card">
-                        <span class="activity-icon">📚</span>
+                        <span class="activity-icon" aria-hidden="true">📚</span>
                         <div>
                             <span class="activity-card-label">Courses Published</span>
-                            <span class="activity-card-value" id="creator-stat-courses">0/1</span>
+                            <span class="activity-card-value" id="creator-stat-courses">Paused</span>
                         </div>
                     </div>
                     <div class="activity-card">
-                        <span class="activity-icon">🔐</span>
+                        <span class="activity-icon" aria-hidden="true">🔐</span>
                         <div>
-                            <span class="activity-card-label">Account Privacy</span>
-                            <span class="activity-card-value" id="creator-stat-privacy">Public</span>
+                            <span class="activity-card-label">Sharing Status</span>
+                            <span class="activity-card-value" id="creator-stat-privacy">Unavailable</span>
                         </div>
                     </div>
                 </div>
             </section>
 
-            <!-- Main Content Area -->
             <section class="courses-section">
-                <h2 class="section-title" id="creator-content-title">Shared Courses</h2>
+                <div class="courses-toolbar">
+                    <h2 class="section-title" id="creator-content-title">Shared courses temporarily unavailable</h2>
+                </div>
                 <p role="status" class="landing-desc">Shared courses are temporarily unavailable while access protection is updated. Personal courses and optional cloud sync still work.</p>
-                
-                <!-- Existing course -->
+
                 <div id="creator-existing-course" style="display:none;">
                     <div class="creator-main-card glass-card">
                         <div class="creator-card-header">
                             <div>
                                 <h3 id="creator-existing-title">—</h3>
-                                <div class="creator-card-meta">
-                                    <span id="creator-existing-access-badge" class="badge">👥 0 Students</span>
-                                    <span id="creator-existing-password-badge" class="badge">🌐 Open Access</span>
-                                </div>
                             </div>
                         </div>
-                        <div class="share-link-box creator-share-box">
-                            <label>Share Invite Link</label>
+                        <div class="share-link-box">
+                            <label for="share-link-output-existing">Share Invite Link</label>
                             <div class="share-link-row">
-                                <input type="text" id="share-link-output-existing" readonly class="share-input">
-                                <button id="creator-copy-existing-btn" class="btn-primary btn-sm">Copy Link 🔗</button>
+                                <input type="text" id="share-link-output-existing" readonly>
+                                <button id="creator-copy-existing-btn" class="btn-primary btn-sm" type="button">Copy Link</button>
                             </div>
-                        </div>
-                        <div class="creator-card-actions">
-                            <button id="creator-delete-btn" class="btn-ghost btn-sm delete-action">🗑️ Delete this course</button>
                         </div>
                     </div>
                 </div>
 
-                <!-- Create Form (Hidden if course exists) -->
                 <div id="creator-new-form" class="import-panel" style="display:none;">
                     <div class="import-inner creator-form-inner">
                         <h3>Create a New Course</h3>
@@ -235,23 +262,21 @@
                             <label for="creator-playlist-input">YouTube Playlist URL</label>
                             <input type="text" id="creator-playlist-input" placeholder="https://youtube.com/playlist?list=...">
                             <div class="creator-tip">
-                                <span class="creator-tip-icon">⚠️</span>
-                                <span>Your playlist must have <strong>Allow embedding</strong> turned ON in YouTube Studio → Playlists → Edit → Playlist Settings. <a href="https://studio.youtube.com" target="_blank" rel="noopener" class="creator-tip-link">Open YouTube Studio →</a></span>
+                                <span>Playlist must have <strong>Allow embedding</strong> enabled in <a href="https://studio.youtube.com" target="_blank" rel="noopener noreferrer" class="creator-tip-link">YouTube Studio</a>.</span>
                             </div>
                             <label for="creator-title-input">Course Title</label>
-                            <input type="text" id="creator-title-input" placeholder="e.g. Modern Web Design 2026">
+                            <input type="text" id="creator-title-input" placeholder="e.g. Modern Web Design">
                             <label for="creator-password-input">Shared courses temporarily unavailable</label>
                             <input type="password" id="creator-password-input" disabled placeholder="Password sharing is paused" autocomplete="off">
-                            <div class="form-action-row">
-                                <button id="create-course-btn" disabled class="btn-primary full-width">Publish Course ✨</button>
+                            <div>
+                                <button id="create-course-btn" disabled class="btn-primary" type="button">Sharing Temporarily Unavailable</button>
                             </div>
                         </div>
-                        <div id="creator-result" style="display:none;" class="creator-result-box">
-                            <div class="share-link-box success-box">
-                                <label>✨ Course Successfully Published!</label>
+                        <div id="creator-result" style="display:none;">
+                            <div class="share-link-box">
                                 <div class="share-link-row">
-                                    <input type="text" id="share-link-output" readonly class="share-input">
-                                    <button id="copy-link-btn" class="btn-primary btn-sm">Copy</button>
+                                    <input type="text" id="share-link-output" readonly>
+                                    <button id="copy-link-btn" class="btn-primary btn-sm" type="button">Copy</button>
                                 </div>
                             </div>
                         </div>
@@ -265,27 +290,31 @@
     <div id="welcome-screen" class="screen">
         <nav class="topbar">
             <div class="topbar-brand">
-                <span class="logo-mark">▶</span> FocusTube
+                <span class="logo-mark" aria-hidden="true">▶</span>
+                <span class="brand-wordmark">FocusTube</span>
             </div>
             <div class="topbar-meta">
-                <button class="btn-ghost btn-sm" id="theme-toggle" title="Toggle light/dark mode">☀️ Light</button>
+                <span class="topbar-pill" id="focus-meter-stat" title="Active in-progress courses vs your Focus Limit">0 / 5 active</span>
                 <span class="topbar-time" id="total-time-stat">0m studied</span>
+                <button class="btn-ghost btn-sm" id="theme-toggle" type="button" title="Toggle light/dark mode">🌙 Dark</button>
                 <div class="avatar-wrapper">
-                    <span class="topbar-avatar" id="user-avatar">A</span>
+                    <span class="topbar-avatar" id="user-avatar" role="button" tabindex="0" aria-label="Account and workspace settings">A</span>
                     <div class="profile-dropdown" id="profile-dropdown">
                         <div class="profile-dropdown-header">
                             <span class="profile-name" id="profile-name">User</span>
                             <span class="profile-role" id="profile-auth-status">Local Session</span>
                         </div>
                         <div class="profile-dropdown-body">
-                            <button class="dropdown-item sync-item" id="login-sync-btn" style="color: var(--accent);">☁️ Cloud Sync / Login</button>
-                            <button class="dropdown-item" id="open-creator-dashboard-btn" style="color: var(--green);">🎓 Creator Dashboard</button>
-                            <button class="dropdown-item" id="rename-user-btn">✏️ Change Name</button>
-                            <button class="dropdown-item" id="set-focus-btn">⚙️ Focus Limit</button>
-                            <button class="dropdown-item" id="backup-data-btn">💾 Backup Data</button>
-                            <button class="dropdown-item" id="restore-data-btn">📂 Restore Data</button>
-                            <button class="dropdown-item" id="reset-data-btn">🗑️ Reset All Data</button>
-                            <button class="dropdown-item logout-item" id="logout-btn" style="display:none; color: #ef4444; border-top: 1px solid var(--border); margin-top: 0.5rem; padding-top: 0.75rem;">🚪 Sign Out</button>
+                            <button class="dropdown-item" id="login-sync-btn" type="button" style="color: var(--accent);">☁️ Cloud Sync / Sign In</button>
+                            <button class="dropdown-item" id="open-creator-dashboard-btn" type="button">🎓 Creator Studio</button>
+                            <div class="dropdown-divider"></div>
+                            <button class="dropdown-item" id="rename-user-btn" type="button">✏️ Change Name</button>
+                            <button class="dropdown-item" id="set-focus-btn" type="button">🎯 Focus Limit</button>
+                            <div class="dropdown-divider"></div>
+                            <button class="dropdown-item" id="backup-data-btn" type="button">💾 Export Backup (.json)</button>
+                            <button class="dropdown-item" id="restore-data-btn" type="button">📂 Restore Backup</button>
+                            <button class="dropdown-item danger-item" id="reset-data-btn" type="button">🗑️ Reset All Data</button>
+                            <button class="dropdown-item danger-item" id="logout-btn" type="button" style="display:none;">🚪 Sign Out</button>
                             <input type="file" id="restore-input" style="display:none;" accept=".json">
                         </div>
                     </div>
@@ -299,41 +328,72 @@
                     <h1 id="greeting-text">Good morning</h1>
                     <p class="dash-subtitle" id="last-studied-stat">Add your first course to get started.</p>
                 </div>
-                <button class="btn-primary btn-import" id="toggle-import-btn">+ New Course</button>
+                <button class="btn-primary btn-import" id="toggle-import-btn" type="button">+ Import Course</button>
             </header>
 
-            <!-- Collapsible Import -->
+            <!-- Collapsible Import Drawer -->
             <div class="import-panel" id="import-panel" style="display:none;">
                 <div class="import-inner">
-                    <input type="text" id="playlist-input" placeholder="Paste YouTube playlist URL...">
-                    <input type="text" id="course-title-input" placeholder="Course name (e.g. Machine Learning 101)">
+                    <div class="import-header-row">
+                        <h3>Import a YouTube Playlist</h3>
+                        <button id="sample-playlist-btn" class="btn-ghost btn-sm" type="button" title="Fill an example computer science playlist">✨ Try Sample Playlist</button>
+                    </div>
+                    <div class="import-fields-grid">
+                        <div class="form-field">
+                            <label for="playlist-input">YouTube Playlist URL or ID</label>
+                            <input type="text" id="playlist-input" placeholder="https://www.youtube.com/playlist?list=PL...">
+                        </div>
+                        <div class="form-field">
+                            <label for="course-title-input">Course Title (Optional)</label>
+                            <input type="text" id="course-title-input" placeholder="e.g. Distributed Systems">
+                        </div>
+                    </div>
+                    <span id="import-error-msg" class="field-error" role="alert"></span>
                     <div class="import-actions">
-                        <button id="start-btn" class="btn-primary">Import</button>
-                        <button id="cancel-import-btn" class="btn-ghost">Cancel</button>
+                        <span class="field-hint">Tip: Works with any public, embeddable YouTube playlist link or `PL...` ID.</span>
+                        <div class="import-actions-right">
+                            <button id="cancel-import-btn" class="btn-ghost" type="button">Cancel</button>
+                            <button id="start-btn" class="btn-primary" type="button">Import Course</button>
+                        </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Activity Insights -->
-            <section class="activity-section">
-                <h2 class="section-title">Activity</h2>
+            <!-- Quick Resume Hero Banner -->
+            <section id="continue-learning-banner" class="continue-banner" aria-label="Continue learning">
+                <div class="continue-banner-info">
+                    <span class="continue-eyebrow">Continue where you left off</span>
+                    <h2 class="continue-title" id="continue-course-title">—</h2>
+                    <p class="continue-meta" id="continue-course-meta">—</p>
+                </div>
+                <div class="continue-banner-right">
+                    <div class="continue-mini-progress">
+                        <span id="continue-course-pct">0%</span>
+                        <div class="progress-bar-bg" style="width: 100%;"><div class="progress-bar-fill" id="continue-course-fill" style="width: 0%;"></div></div>
+                    </div>
+                    <button id="quick-resume-btn" class="btn-primary" type="button">Resume →</button>
+                </div>
+            </section>
+
+            <!-- Activity Summary -->
+            <section class="activity-section" aria-label="Study overview">
                 <div class="activity-cards">
                     <div class="activity-card">
-                        <span class="activity-icon">⏱</span>
+                        <span class="activity-icon" aria-hidden="true">⏱</span>
                         <div>
                             <span class="activity-card-label">Total Study Time</span>
                             <span class="activity-card-value" id="activity-total-time">0m</span>
                         </div>
                     </div>
                     <div class="activity-card">
-                        <span class="activity-icon">📚</span>
+                        <span class="activity-icon" aria-hidden="true">📚</span>
                         <div>
-                            <span class="activity-card-label">Courses</span>
+                            <span class="activity-card-label">Courses Imported</span>
                             <span class="activity-card-value" id="activity-course-count">0</span>
                         </div>
                     </div>
                     <div class="activity-card">
-                        <span class="activity-icon">🔥</span>
+                        <span class="activity-icon" aria-hidden="true">🎯</span>
                         <div>
                             <span class="activity-card-label">Last Studied</span>
                             <span class="activity-card-value" id="activity-last-course">—</span>
@@ -342,94 +402,148 @@
                 </div>
             </section>
 
-            <!-- Course Grid -->
+            <!-- Courses Section with Filter & Search -->
             <section class="courses-section">
-                <h2 class="section-title">Your Courses</h2>
+                <div class="courses-toolbar">
+                    <h2 class="section-title">Your Courses</h2>
+                    <div class="courses-controls" id="courses-controls">
+                        <div class="filter-pills" role="tablist" aria-label="Filter courses">
+                            <button class="filter-pill active" data-filter="all" type="button">All</button>
+                            <button class="filter-pill" data-filter="active" type="button">In Progress</button>
+                            <button class="filter-pill" data-filter="completed" type="button">Completed</button>
+                        </div>
+                        <input type="search" id="course-search-input" class="course-search-input" placeholder="Search courses…" aria-label="Search courses">
+                    </div>
+                </div>
                 <div id="dashboard-course-grid" class="course-grid">
                     <!-- Injected by JS -->
                 </div>
             </section>
 
             <footer class="dash-footer">
-                <a href="#" id="footer-support-link" class="coffee-link" target="_blank" rel="noopener noreferrer">☕ Support this project</a>
+                <span>Local-first study workspace · Use Export Backup to save portable JSON snapshots.</span>
+                <a href="https://ko-fi.com/focustube" id="footer-support-link" class="coffee-link" target="_blank" rel="noopener noreferrer">☕ Support the Developer</a>
             </footer>
         </div>
     </div>
 
-    <!-- ===== COURSE VIEW ===== -->
+    <!-- ===== COURSE STUDY WORKSPACE ===== -->
     <div id="course-screen" class="screen">
-        <aside class="sidebar">
+        <aside class="sidebar" aria-label="Course curriculum">
             <div class="sidebar-top">
-                <button id="back-btn" class="btn-back" title="Back to Dashboard">←</button>
+                <button id="back-btn" class="btn-back" type="button" title="Back to Dashboard">←</button>
                 <div class="sidebar-course-info">
-                    <span class="sidebar-label">COURSE</span>
-                    <h3 class="sidebar-course-title" id="sidebar-course-title">—</h3>
+                    <span class="sidebar-label">Course</span>
+                    <h2 class="sidebar-course-title" id="sidebar-course-title">—</h2>
                 </div>
             </div>
             <div class="sidebar-progress">
+                <div class="sidebar-progress-row">
+                    <span id="sidebar-lesson-count">0 / 0 completed</span>
+                    <span class="progress-text" id="progress-text">0%</span>
+                </div>
                 <div class="progress-bar-bg"><div class="progress-bar-fill" id="total-progress-bar"></div></div>
-                <span class="progress-text" id="progress-text">0%</span>
+            </div>
+            <div class="sidebar-filter-box">
+                <input type="search" id="lesson-search-input" placeholder="Filter lessons…" aria-label="Filter lessons">
             </div>
             <ul id="video-list" class="video-list"></ul>
         </aside>
 
         <main class="main-content">
-            <div class="video-container">
-                <div class="aspect-ratio-wrapper"><div id="player"></div></div>
-                <div class="video-scrub"><div id="current-video-fill" class="video-scrub-fill"></div></div>
-            </div>
-            
-            <div class="notes-panel">
-                <div class="notes-header">
-                    <h2>Notes</h2>
-                    <div class="notes-actions">
-                        <button id="add-timestamp-btn" class="btn-ghost btn-sm">⏱ Timestamp</button>
-                        <button id="export-notes-btn" class="btn-ghost btn-sm">📥 Export</button>
+            <header class="study-topbar">
+                <div class="study-topbar-left">
+                    <button id="toggle-sidebar-btn" class="btn-ghost btn-sm" type="button" title="Toggle curriculum sidebar">☰ Lessons</button>
+                    <div class="active-lesson-context">
+                        <span class="active-lesson-badge" id="active-lesson-badge">Lesson</span>
+                        <h1 class="active-lesson-title" id="active-lesson-title">Loading lesson…</h1>
                     </div>
                 </div>
-                <div id="notes-list" class="notes-list"></div>
-                <div class="notes-input-area">
-                    <textarea id="notes-input" placeholder="Write a note… Use the timestamp button to mark the current moment."></textarea>
-                    <button id="save-note-btn" class="btn-primary btn-sm">Save</button>
+                <div class="study-topbar-actions">
+                    <button id="prev-video-btn" class="btn-ghost btn-sm" type="button" title="Previous lesson">← Prev</button>
+                    <button id="next-video-btn" class="btn-ghost btn-sm" type="button" title="Next lesson">Next →</button>
+                    <button id="toggle-complete-btn" class="btn-ghost btn-sm" type="button" title="Toggle lesson completion">○ Mark Done</button>
+                    <button id="toggle-notes-layout-btn" class="btn-ghost btn-sm" type="button" title="Switch notes dock between side and bottom">◫ Bottom Notes</button>
+                    <button id="course-theme-toggle" class="btn-ghost btn-sm" type="button" title="Toggle light/dark mode">🌙</button>
                 </div>
+            </header>
+
+            <div class="study-stage">
+                <div class="video-container">
+                    <div class="aspect-ratio-wrapper"><div id="player"></div></div>
+                    <div class="video-scrub"><div id="current-video-fill" class="video-scrub-fill"></div></div>
+                </div>
+
+                <section class="notes-panel" aria-label="Study notes">
+                    <div class="notes-header">
+                        <div class="notes-header-top">
+                            <h2>Notes</h2>
+                            <div class="notes-actions">
+                                <button id="add-timestamp-btn" class="btn-ghost btn-sm" type="button" title="Insert current video timestamp">⏱ Timestamp</button>
+                                <button id="export-notes-btn" class="btn-ghost btn-sm" type="button" title="Download Markdown study guide">📥 Export</button>
+                            </div>
+                        </div>
+                        <div class="notes-scope-tabs" role="tablist" aria-label="Notes scope">
+                            <button id="notes-scope-lesson" class="notes-scope-btn active" type="button">This Lesson</button>
+                            <button id="notes-scope-all" class="notes-scope-btn" type="button">All Course</button>
+                        </div>
+                    </div>
+
+                    <div id="notes-list" class="notes-list"></div>
+
+                    <div class="notes-composer">
+                        <div class="notes-input-area">
+                            <textarea id="notes-input" placeholder="Capture an insight or click Timestamp to link this exact moment…"></textarea>
+                            <button id="save-note-btn" class="btn-primary btn-sm" type="button">Save</button>
+                        </div>
+                        <div class="notes-composer-hint">
+                            <span>Click any timestamp pill to seek video</span>
+                            <span>Ctrl/⌘ + Enter to save</span>
+                        </div>
+                    </div>
+                </section>
             </div>
         </main>
     </div>
 
     <!-- ===== COMPLETION CELEBRATION MODAL ===== -->
-    <div id="completion-modal" class="modal-overlay">
+    <div id="completion-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="completion-heading">
         <div class="completion-content glass-card">
-            <div class="completion-icon">🏆</div>
-            <h1 class="completion-title">Course Completed!</h1>
-            <p class="completion-text">Amazing work! You've mastered this subject and leveled up your knowledge.</p>
+            <div class="completion-icon" aria-hidden="true">🏆</div>
+            <h2 class="completion-title" id="completion-heading">Course Completed!</h2>
+            <p class="completion-text">Every lesson in this course is complete. Export your study guide or head back to your workspace.</p>
             <div class="completion-stats">
                 <div class="comp-stat">
-                    <span class="comp-label">Time Spent</span>
+                    <span class="comp-label">Time Watched</span>
                     <span class="comp-value" id="comp-time">0h 0m</span>
                 </div>
                 <div class="comp-stat">
-                    <span class="comp-label">Notes Taken</span>
+                    <span class="comp-label">Notes Captured</span>
                     <span class="comp-value" id="comp-notes">0</span>
                 </div>
             </div>
-            <button id="close-completion-btn" class="btn-primary">Back to Dashboard</button>
+            <button id="close-completion-btn" class="btn-primary" type="button">Back to Workspace</button>
         </div>
     </div>
 
     <!-- ===== FOCUS LIMIT WARNING MODAL ===== -->
-    <div id="focus-warning-modal" class="modal-overlay">
+    <div id="focus-warning-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="focus-warning-heading">
         <div class="focus-warning-content glass-card">
-            <div class="focus-warning-icon">🎯</div>
-            <h2 class="focus-warning-title">Focus Limit Reached!</h2>
-            <p class="focus-warning-text" id="focus-warning-desc">You've hit your course limit. Stay focused — finish or remove a course before adding something new.</p>
+            <div class="focus-warning-icon" aria-hidden="true">🎯</div>
+            <h2 class="focus-warning-title" id="focus-warning-heading">Focus Limit Reached</h2>
+            <p class="focus-warning-text" id="focus-warning-desc">You've reached your active course limit. Click a course below to resume and finish it, or adjust your Focus Limit in your profile menu.</p>
             <div class="focus-course-list" id="focus-course-list"></div>
             <div class="focus-warning-actions">
-                <button id="close-focus-warning-btn" class="btn-primary">Got it, Stay Focused</button>
+                <button id="close-focus-warning-btn" class="btn-primary" type="button">Got It, Stay Focused</button>
             </div>
         </div>
     </div>
+
+    <!-- ===== NON-BLOCKING TOAST NOTIFICATIONS ===== -->
+    <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
     <script src="config.js?v=1"></script>
     <script src="security.js?v=1"></script>
-    <script src="main.js?v=17"></script>
+    <script src="main.js?v=18"></script>
 </body>
 </html>

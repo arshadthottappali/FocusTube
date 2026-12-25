@@ -13,6 +13,12 @@ let cloudSyncTimer = null; // Debounce cloud sync
 let checkPlaylistRetries = 0; // Retry counter for playlist loading
 let playerSessionId = 0; // Incremented on each player init to cancel stale retries
 
+// UI Filter & Workspace State
+let dashboardFilter = "all"; // 'all' | 'active' | 'completed'
+let dashboardSearchQuery = "";
+let lessonSearchQuery = "";
+let notesScope = "lesson"; // 'lesson' | 'course'
+
 // --- Data Layer ---
 let savedData;
 let dataRecoveryRequired = false;
@@ -27,6 +33,21 @@ try {
 }
 
 let courseData = { id: "", title: "", videos: [], videosProgress: {}, notes: {} };
+
+// --- Non-Blocking Toast Notifications ---
+function showToast(message, type = 'info') {
+    const container = document.getElementById('toast-container');
+    if (!container) return;
+    const toast = document.createElement('div');
+    toast.className = `toast${type === 'error' ? ' toast-error' : type === 'success' ? ' toast-success' : ''}`;
+    toast.textContent = message;
+    container.appendChild(toast);
+    setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transition = 'opacity 0.2s ease';
+        setTimeout(() => toast.remove(), 220);
+    }, 2800);
+}
 
 // --- Firebase Config Object ---
 // Loaded via config.js from window.__FIREBASE_CONFIG__ (see DEVELOPMENT.md and SECURITY.md)
@@ -49,15 +70,15 @@ const resolvedConfig = typeof FocusTubeConfig !== 'undefined'
 const { firebaseConfig, isFirebaseConfigured } = resolvedConfig;
 
 if (isFirebaseConfigured) {
-  try {
-      firebase.initializeApp(firebaseConfig);
-  } catch (err) {
-      if (!/already exists/.test(err.message)) {
-          console.error('Firebase initialization error', err.stack);
-      }
-  }
+    try {
+        firebase.initializeApp(firebaseConfig);
+    } catch (err) {
+        if (!/already exists/.test(err.message)) {
+            console.error('Firebase initialization error', err.stack);
+        }
+    }
 } else {
-  console.warn('ℹ️ Firebase is not configured. Cloud sync will be disabled. See SECURITY.md for setup instructions.');
+    console.warn('ℹ️ Firebase is not configured. Cloud sync will be disabled. See SECURITY.md for setup instructions.');
 }
 
 function getCurrentFirebaseUser() {
@@ -74,20 +95,17 @@ function getCurrentFirebaseUser() {
 const AuthService = {
     loginWithGoogle: async () => {
         if (!isFirebaseConfigured) {
-            alert("Cloud sync is not configured for this deployment. You can continue learning offline, or see DEVELOPMENT.md and SECURITY.md to configure Firebase.");
+            showToast("Cloud sync is not configured on this deployment. Local storage works automatically.", "info");
             return;
         }
         const provider = new firebase.auth.GoogleAuthProvider();
         try {
-            const result = await firebase.auth().signInWithPopup(provider);
-            if (result.user) {
-            // onAuthStateChanged will handle routing
-                // onAuthStateChanged will handle the rest (merge data, render dashboard)
-            }
+            await firebase.auth().signInWithPopup(provider);
+            // onAuthStateChanged handles merging data and routing
         } catch (error) {
             console.error("Login failed", error);
             if (error.code !== 'auth/popup-closed-by-user') {
-                alert("Login failed: " + error.message);
+                showToast("Sign-in failed: " + error.message, "error");
             }
         }
     },
@@ -177,19 +195,15 @@ function mergeCourseData(localCourse = {}, cloudCourse = {}) {
 
 // Global Auth State Observer
 if (isFirebaseConfigured) {
-    let isFirstAuthStateCheck = true;
-
     firebase.auth().onAuthStateChanged(async (user) => {
         if (user) {
             savedData.authLevel = 'cloud';
             let cloudDataLoaded = false;
-            
+
             try {
                 const cloudData = await AuthService.fetchDataFromCloud(user.uid);
                 cloudDataLoaded = true;
                 if (cloudData) {
-                    // Merge cloud data with local
-                    // Use cloud name only if we don't have a local name
                     if (!savedData.userName && cloudData.userName) {
                         savedData.userName = cloudData.userName;
                     }
@@ -204,9 +218,10 @@ if (isFirebaseConfigured) {
                     });
                     savedData.totalStudyTime = Math.max(savedData.totalStudyTime || 0, cloudData.totalStudyTime || 0);
                 }
-            } catch (err) { console.warn("Cloud sync warning:", err); }
+            } catch (err) {
+                console.warn("Cloud sync warning:", err);
+            }
 
-            // Fallback to Google display name if still no name
             if (!savedData.userName) {
                 savedData.userName = user.displayName || "User";
             }
@@ -216,16 +231,13 @@ if (isFirebaseConfigured) {
                 await AuthService.syncDataToCloud(user.uid);
             }
             updateAuthUI(user);
-            
-            // Route appropriately based on where we are
+
             const isCreatorActive = document.getElementById('creator-panel')?.classList.contains('active');
             const isOnLanding = landingScreen?.classList.contains('active');
-            
+
             if (isCreatorActive && isOnLanding) {
-                // If they just logged in from the Creator tab, take them to Creator screen
                 initCreatorDashboard();
             } else {
-                // Otherwise, normal login to Learner Dashboard
                 renderDashboard();
             }
         } else {
@@ -234,26 +246,25 @@ if (isFirebaseConfigured) {
             }
             updateAuthUI(null);
         }
-        isFirstAuthStateCheck = false;
     });
 }
 
 function updateAuthUI(user) {
     const loginSyncBtn = document.getElementById('login-sync-btn');
-    const logoutBtn    = document.getElementById('logout-btn');
+    const logoutBtn = document.getElementById('logout-btn');
     const profileAuthStat = document.getElementById('profile-auth-status');
-    
+
     if (user) {
-        if(loginSyncBtn) loginSyncBtn.style.display = 'none';
-        if(logoutBtn) logoutBtn.style.display = 'block';
-        if(profileAuthStat) {
-            profileAuthStat.innerText = 'Cloud Synced ✔️';
-            profileAuthStat.style.color = '#10b981'; // Green
+        if (loginSyncBtn) loginSyncBtn.style.display = 'none';
+        if (logoutBtn) logoutBtn.style.display = 'flex';
+        if (profileAuthStat) {
+            profileAuthStat.innerText = 'Cloud Synced ✓';
+            profileAuthStat.style.color = 'var(--green)';
         }
     } else {
-        if(loginSyncBtn) loginSyncBtn.style.display = 'block';
-        if(logoutBtn) logoutBtn.style.display = 'none';
-        if(profileAuthStat) {
+        if (loginSyncBtn) loginSyncBtn.style.display = 'flex';
+        if (logoutBtn) logoutBtn.style.display = 'none';
+        if (profileAuthStat) {
             profileAuthStat.innerText = 'Local Session';
             profileAuthStat.style.color = 'var(--accent)';
         }
@@ -261,88 +272,126 @@ function updateAuthUI(user) {
 }
 
 // --- Screen & DOM Refs ---
-const landingScreen    = document.getElementById('landing-screen');
-const welcomeScreen    = document.getElementById('welcome-screen');
-const courseScreen     = document.getElementById('course-screen');
-const creatorScreen    = document.getElementById('creator-dashboard-screen');
+const landingScreen      = document.getElementById('landing-screen');
+const welcomeScreen      = document.getElementById('welcome-screen');
+const courseScreen       = document.getElementById('course-screen');
+const creatorScreen      = document.getElementById('creator-dashboard-screen');
 
-const learnerTab       = document.getElementById('learner-tab');
-const creatorTab       = document.getElementById('creator-tab');
-const learnerPanel     = document.getElementById('learner-panel');
-const creatorPanel     = document.getElementById('creator-panel');
-const usernameInput    = document.getElementById('username-input');
-const saveNameBtn      = document.getElementById('save-name-btn');
-const greetingText     = document.getElementById('greeting-text');
-const startBtn         = document.getElementById('start-btn');
-const backBtn          = document.getElementById('back-btn');
-const playlistInput    = document.getElementById('playlist-input');
-const courseTitleInput = document.getElementById('course-title-input');
-const videoListEl      = document.getElementById('video-list');
-const totalProgressBar = document.getElementById('total-progress-bar');
-const progressText     = document.getElementById('progress-text');
-const currentVideoFill = document.getElementById('current-video-fill');
-const notesListEl      = document.getElementById('notes-list');
-const notesInput       = document.getElementById('notes-input');
-const saveNoteBtn      = document.getElementById('save-note-btn');
-const addTimestampBtn  = document.getElementById('add-timestamp-btn');
-const dashboardGrid    = document.getElementById('dashboard-course-grid');
-const totalTimeStat    = document.getElementById('total-time-stat');
-const lastStudiedStat  = document.getElementById('last-studied-stat');
-const toggleImportBtn  = document.getElementById('toggle-import-btn');
-const importPanel      = document.getElementById('import-panel');
-const cancelImportBtn  = document.getElementById('cancel-import-btn');
-const userAvatar       = document.getElementById('user-avatar');
-const sidebarTitle     = document.getElementById('sidebar-course-title');
-const themeToggle      = document.getElementById('theme-toggle');
-const profileDropdown  = document.getElementById('profile-dropdown');
-const profileName      = document.getElementById('profile-name');
-const profileAuthStat  = document.getElementById('profile-auth-status');
-const renameUserBtn    = document.getElementById('rename-user-btn');
-const resetDataBtn     = document.getElementById('reset-data-btn');
-const loginSyncBtn     = document.getElementById('login-sync-btn');
-const logoutBtn        = document.getElementById('logout-btn');
-const googleLoginBtn   = document.getElementById('google-login-btn');
-const activityTime     = document.getElementById('activity-total-time');
-const activityCount    = document.getElementById('activity-course-count');
-const activityLast     = document.getElementById('activity-last-course');
-const setFocusBtn      = document.getElementById('set-focus-btn');
-const backupDataBtn    = document.getElementById('backup-data-btn');
-const restoreDataBtn   = document.getElementById('restore-data-btn');
-const restoreInput     = document.getElementById('restore-input');
-const focusWarningModal = document.getElementById('focus-warning-modal');
-const focusWarningDesc  = document.getElementById('focus-warning-desc');
-const focusCourseList   = document.getElementById('focus-course-list');
-const closeFocusBtn     = document.getElementById('close-focus-warning-btn');
-const footerSupportLink = document.getElementById('footer-support-link');
-const completionModal  = document.getElementById('completion-modal');
+const learnerTab         = document.getElementById('learner-tab');
+const creatorTab         = document.getElementById('creator-tab');
+const learnerPanel       = document.getElementById('learner-panel');
+const creatorPanel       = document.getElementById('creator-panel');
+const usernameInput      = document.getElementById('username-input');
+const usernameError      = document.getElementById('username-error');
+const saveNameBtn        = document.getElementById('save-name-btn');
+const greetingText       = document.getElementById('greeting-text');
+const startBtn           = document.getElementById('start-btn');
+const backBtn            = document.getElementById('back-btn');
+const playlistInput      = document.getElementById('playlist-input');
+const courseTitleInput   = document.getElementById('course-title-input');
+const importErrorMsg     = document.getElementById('import-error-msg');
+const samplePlaylistBtn  = document.getElementById('sample-playlist-btn');
+const videoListEl        = document.getElementById('video-list');
+const totalProgressBar   = document.getElementById('total-progress-bar');
+const progressText       = document.getElementById('progress-text');
+const sidebarLessonCount = document.getElementById('sidebar-lesson-count');
+const lessonSearchInput  = document.getElementById('lesson-search-input');
+const currentVideoFill   = document.getElementById('current-video-fill');
+const notesListEl        = document.getElementById('notes-list');
+const notesInput         = document.getElementById('notes-input');
+const saveNoteBtn        = document.getElementById('save-note-btn');
+const addTimestampBtn    = document.getElementById('add-timestamp-btn');
+const notesScopeLessonBtn = document.getElementById('notes-scope-lesson');
+const notesScopeAllBtn   = document.getElementById('notes-scope-all');
+const dashboardGrid      = document.getElementById('dashboard-course-grid');
+const totalTimeStat      = document.getElementById('total-time-stat');
+const focusMeterStat     = document.getElementById('focus-meter-stat');
+const lastStudiedStat    = document.getElementById('last-studied-stat');
+const toggleImportBtn    = document.getElementById('toggle-import-btn');
+const importPanel        = document.getElementById('import-panel');
+const cancelImportBtn    = document.getElementById('cancel-import-btn');
+const userAvatar         = document.getElementById('user-avatar');
+const sidebarTitle       = document.getElementById('sidebar-course-title');
+const themeToggle        = document.getElementById('theme-toggle');
+const landingThemeToggle = document.getElementById('landing-theme-toggle');
+const creatorThemeToggle = document.getElementById('creator-theme-toggle');
+const courseThemeToggle  = document.getElementById('course-theme-toggle');
+const profileDropdown    = document.getElementById('profile-dropdown');
+const profileName        = document.getElementById('profile-name');
+const renameUserBtn      = document.getElementById('rename-user-btn');
+const resetDataBtn       = document.getElementById('reset-data-btn');
+const loginSyncBtn       = document.getElementById('login-sync-btn');
+const logoutBtn          = document.getElementById('logout-btn');
+const googleLoginBtn     = document.getElementById('google-login-btn');
+const activityTime       = document.getElementById('activity-total-time');
+const activityCount      = document.getElementById('activity-course-count');
+const activityLast       = document.getElementById('activity-last-course');
+const setFocusBtn        = document.getElementById('set-focus-btn');
+const backupDataBtn      = document.getElementById('backup-data-btn');
+const restoreDataBtn     = document.getElementById('restore-data-btn');
+const restoreInput       = document.getElementById('restore-input');
+const focusWarningModal  = document.getElementById('focus-warning-modal');
+const focusWarningDesc   = document.getElementById('focus-warning-desc');
+const focusCourseList    = document.getElementById('focus-course-list');
+const closeFocusBtn      = document.getElementById('close-focus-warning-btn');
+const footerSupportLink  = document.getElementById('footer-support-link');
+const completionModal    = document.getElementById('completion-modal');
 const closeCompletionBtn = document.getElementById('close-completion-btn');
-const compTime         = document.getElementById('comp-time');
-const compNotes        = document.getElementById('comp-notes');
+const compTime           = document.getElementById('comp-time');
+const compNotes          = document.getElementById('comp-notes');
+
+// Study Topbar Controls
+const toggleSidebarBtn     = document.getElementById('toggle-sidebar-btn');
+const activeLessonBadge    = document.getElementById('active-lesson-badge');
+const activeLessonTitle    = document.getElementById('active-lesson-title');
+const prevVideoBtn         = document.getElementById('prev-video-btn');
+const nextVideoBtn         = document.getElementById('next-video-btn');
+const toggleCompleteBtn    = document.getElementById('toggle-complete-btn');
+const toggleNotesLayoutBtn = document.getElementById('toggle-notes-layout-btn');
+
+// Quick Resume & Filters
+const continueBanner      = document.getElementById('continue-learning-banner');
+const continueCourseTitle = document.getElementById('continue-course-title');
+const continueCourseMeta  = document.getElementById('continue-course-meta');
+const continueCoursePct   = document.getElementById('continue-course-pct');
+const continueCourseFill  = document.getElementById('continue-course-fill');
+const quickResumeBtn      = document.getElementById('quick-resume-btn');
+const courseSearchInput   = document.getElementById('course-search-input');
+
+const SAMPLE_PLAYLIST_URL = "https://www.youtube.com/playlist?list=PLyzOVJj3bHQuloKGG59rS43e29ro7I57J";
+const SAMPLE_PLAYLIST_TITLE = "MIT Missing Semester of CS";
 
 // --- YouTube API Bootstrap ---
 const tag = document.createElement('script');
 tag.src = "https://www.youtube.com/iframe_api";
 document.head.appendChild(tag);
 
-function onYouTubeIframeAPIReady() {
-}
+function onYouTubeIframeAPIReady() {}
 
 // ========================================
 //  INIT
 // ========================================
 window.addEventListener('DOMContentLoaded', async () => {
-    // Restore theme
     const savedTheme = localStorage.getItem('playlearn_theme') || 'light';
     document.documentElement.setAttribute('data-theme', savedTheme);
-    document.getElementById('theme-toggle').textContent = savedTheme === 'light' ? '🌙 Dark' : '☀️ Light';
-    document.getElementById('landing-theme-toggle').textContent = savedTheme === 'light' ? '🌙' : '☀️';
+    applyThemeUI(savedTheme);
+
+    const savedNotesLayout = localStorage.getItem('playlearn_notes_layout') || 'side';
+    if (savedNotesLayout === 'bottom') {
+        courseScreen?.classList.add('notes-bottom');
+        if (toggleNotesLayoutBtn) toggleNotesLayoutBtn.textContent = '◫ Side Notes';
+    }
+
+    const cloudHint = document.getElementById('cloud-config-hint');
+    if (cloudHint && !isFirebaseConfigured) {
+        cloudHint.style.display = 'block';
+    }
 
     updateAuthUI(null);
 
     // Check for shared course link first (?course=XXXXX)
     const hasSharedCourse = await checkForSharedCourse();
-    
-    // Show the correct screen if no shared course link
+
     if (!hasSharedCourse) {
         if (!savedData.userName) {
             show(landingScreen);
@@ -354,23 +403,21 @@ window.addEventListener('DOMContentLoaded', async () => {
 
 function show(screen, pushHistory = true) {
     [landingScreen, welcomeScreen, courseScreen, creatorScreen].forEach(s => {
-        if(s) s.classList.remove('active');
+        if (s) s.classList.remove('active');
     });
     screen.classList.add('active');
-    
-    // Push state so browser back button works within the app
-    const screenName = screen === landingScreen ? 'landing' 
-                     : screen === courseScreen ? 'course' 
+    window.scrollTo(0, 0);
+
+    const screenName = screen === landingScreen ? 'landing'
+                     : screen === courseScreen ? 'course'
                      : screen === creatorScreen ? 'creator'
                      : 'dashboard';
-    // Avoid duplicate history entries
     const currentState = history.state?.screen;
     if (pushHistory && currentState !== screenName) {
         history.pushState({ screen: screenName }, '', '');
     }
 }
 
-// Escape text for the remaining HTML templates, including quoted attributes.
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, char => ({
         '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
@@ -393,7 +440,6 @@ window.addEventListener('popstate', (e) => {
             show(courseScreen, false);
         }
     } else {
-        // No state = initial page, show dashboard or landing
         if (savedData.userName) {
             show(welcomeScreen, false);
             renderDashboard();
@@ -403,17 +449,31 @@ window.addEventListener('popstate', (e) => {
     }
 });
 
-// Replace initial history state so back doesn't leave the app
+if ('scrollRestoration' in history) {
+    history.scrollRestoration = 'manual';
+}
 history.replaceState({ screen: 'initial' }, '', '');
 
-// ========================================
-//  THEME TOGGLE (shared by landing + dashboard)
-// ========================================
-const landingThemeToggle = document.getElementById('landing-theme-toggle');
+// Global Escape handler for dropdowns and modals
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+        profileDropdown?.classList.remove('open');
+        document.getElementById('creator-dropdown')?.classList.remove('open');
+        focusWarningModal?.classList.remove('active');
+        completionModal?.classList.remove('active');
+    }
+});
 
+// ========================================
+//  UNIFIED THEME TOGGLE (ALL 4 SCREENS)
+// ========================================
 function applyThemeUI(theme) {
-    themeToggle.textContent = theme === 'light' ? '🌙 Dark' : '☀️ Light';
-    landingThemeToggle.textContent = theme === 'light' ? '🌙' : '☀️';
+    const label = theme === 'light' ? '🌙 Dark' : '☀️ Light';
+    const compact = theme === 'light' ? '🌙' : '☀️';
+    if (themeToggle) themeToggle.textContent = label;
+    if (landingThemeToggle) landingThemeToggle.textContent = label;
+    if (creatorThemeToggle) creatorThemeToggle.textContent = label;
+    if (courseThemeToggle) courseThemeToggle.textContent = compact;
 }
 
 function toggleTheme() {
@@ -424,16 +484,27 @@ function toggleTheme() {
     applyThemeUI(next);
 }
 
-themeToggle.addEventListener('click', toggleTheme);
-landingThemeToggle.addEventListener('click', toggleTheme);
+themeToggle?.addEventListener('click', toggleTheme);
+landingThemeToggle?.addEventListener('click', toggleTheme);
+creatorThemeToggle?.addEventListener('click', toggleTheme);
+courseThemeToggle?.addEventListener('click', toggleTheme);
 
 // ========================================
 //  PROFILE DROPDOWN
 // ========================================
-userAvatar.addEventListener('click', (e) => {
+function toggleProfileDropdown(e) {
     e.stopPropagation();
     profileDropdown.classList.toggle('open');
+}
+
+userAvatar.addEventListener('click', toggleProfileDropdown);
+userAvatar.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggleProfileDropdown(e);
+    }
 });
+
 document.addEventListener('click', () => {
     profileDropdown?.classList.remove('open');
     document.getElementById('creator-dropdown')?.classList.remove('open');
@@ -441,23 +512,26 @@ document.addEventListener('click', () => {
 profileDropdown.addEventListener('click', e => e.stopPropagation());
 
 renameUserBtn.addEventListener('click', () => {
-    // Replace button with an input field
     const container = renameUserBtn.parentElement;
     renameUserBtn.style.display = 'none';
     const inp = document.createElement('input');
     inp.type = 'text';
     inp.value = savedData.userName;
     inp.className = 'inline-edit-input';
-    inp.style.margin = '0 0.5rem';
+    inp.style.margin = '0.2rem 0';
     container.insertBefore(inp, renameUserBtn.nextSibling);
     inp.focus();
     inp.select();
-    
+
+    let committed = false;
     const commit = () => {
+        if (committed) return;
+        committed = true;
         const v = inp.value.trim();
-        if (v) {
+        if (v && v !== savedData.userName) {
             savedData.userName = v;
             saveToLocalStorage();
+            showToast(`Updated name to ${v}`, 'success');
         }
         inp.remove();
         renameUserBtn.style.display = '';
@@ -465,12 +539,17 @@ renameUserBtn.addEventListener('click', () => {
         renderDashboard();
     };
     inp.addEventListener('blur', commit);
-    inp.addEventListener('keypress', ev => { if (ev.key === 'Enter') commit(); });
+    inp.addEventListener('keydown', ev => {
+        if (ev.key === 'Enter') commit();
+        if (ev.key === 'Escape') {
+            committed = true;
+            inp.remove();
+            renameUserBtn.style.display = '';
+        }
+    });
 });
 
-
 setFocusBtn.addEventListener('click', () => {
-    // Replace button with an input field
     const container = setFocusBtn.parentElement;
     setFocusBtn.style.display = 'none';
     const inp = document.createElement('input');
@@ -479,16 +558,20 @@ setFocusBtn.addEventListener('click', () => {
     inp.max = 50;
     inp.value = savedData.maxCourses || 5;
     inp.className = 'inline-edit-input';
-    inp.style.margin = '0 0.5rem';
+    inp.style.margin = '0.2rem 0';
     container.insertBefore(inp, setFocusBtn.nextSibling);
     inp.focus();
     inp.select();
-    
+
+    let committed = false;
     const commit = () => {
-        const v = parseInt(inp.value);
-        if (v && v > 0) {
+        if (committed) return;
+        committed = true;
+        const v = parseInt(inp.value, 10);
+        if (v && v > 0 && v <= 100) {
             savedData.maxCourses = v;
             saveToLocalStorage();
+            showToast(`Focus limit set to ${v} active courses`, 'success');
         }
         inp.remove();
         setFocusBtn.style.display = '';
@@ -496,7 +579,14 @@ setFocusBtn.addEventListener('click', () => {
         renderDashboard();
     };
     inp.addEventListener('blur', commit);
-    inp.addEventListener('keypress', ev => { if (ev.key === 'Enter') commit(); });
+    inp.addEventListener('keydown', ev => {
+        if (ev.key === 'Enter') commit();
+        if (ev.key === 'Escape') {
+            committed = true;
+            inp.remove();
+            setFocusBtn.style.display = '';
+        }
+    });
 });
 
 // Reset — two-click safety
@@ -506,16 +596,14 @@ resetDataBtn.addEventListener('click', (e) => {
     if (!resetPending) {
         resetPending = true;
         resetDataBtn.textContent = '⚠️ Click again to confirm';
-        resetDataBtn.style.color = '#ef4444';
         setTimeout(() => {
             resetPending = false;
             resetDataBtn.textContent = '🗑️ Reset All Data';
-            resetDataBtn.style.color = '';
         }, 3000);
     } else {
-        stopProgressTracker(); // Stop intervals to prevent race condition re-saves
+        stopProgressTracker();
         if (cloudSyncTimer) clearTimeout(cloudSyncTimer);
-        savedData = {}; // Clear in-memory state
+        savedData = {};
         localStorage.removeItem('playlearn_data');
         localStorage.removeItem('playlearn_theme');
         location.reload();
@@ -534,6 +622,7 @@ backupDataBtn.addEventListener('click', (e) => {
     a.click();
     URL.revokeObjectURL(url);
     profileDropdown.classList.remove('open');
+    showToast('Backup exported as JSON', 'success');
 });
 
 restoreDataBtn.addEventListener('click', () => {
@@ -574,24 +663,27 @@ restoreInput.addEventListener('change', (e) => {
 //  LANDING PAGE
 // ========================================
 learnerTab.addEventListener('click', () => {
-    // If the user is already logged in as a learner, take them back to the dashboard immediately
     if (savedData.userName) {
         renderDashboard();
     } else {
         learnerTab.classList.add('active');
+        learnerTab.setAttribute('aria-selected', 'true');
         creatorTab.classList.remove('active');
+        creatorTab.setAttribute('aria-selected', 'false');
         learnerPanel.classList.add('active');
         creatorPanel.classList.remove('active');
     }
 });
+
 creatorTab.addEventListener('click', () => {
     creatorTab.classList.add('active');
+    creatorTab.setAttribute('aria-selected', 'true');
     learnerTab.classList.remove('active');
+    learnerTab.setAttribute('aria-selected', 'false');
     creatorPanel.classList.add('active');
     learnerPanel.classList.remove('active');
 });
 
-// Navigate from Dashboard to Creator
 document.getElementById('open-creator-dashboard-btn').addEventListener('click', () => {
     profileDropdown.classList.remove('open');
     initCreatorDashboard();
@@ -599,27 +691,35 @@ document.getElementById('open-creator-dashboard-btn').addEventListener('click', 
 
 saveNameBtn.addEventListener('click', handleSaveName);
 usernameInput.addEventListener('keypress', e => { if (e.key === 'Enter') handleSaveName(); });
+usernameInput.addEventListener('input', () => {
+    usernameError?.classList.remove('visible');
+});
 
 if (googleLoginBtn) googleLoginBtn.addEventListener('click', AuthService.loginWithGoogle);
 if (loginSyncBtn) loginSyncBtn.addEventListener('click', AuthService.loginWithGoogle);
 if (logoutBtn) {
     logoutBtn.addEventListener('click', () => {
         AuthService.logout().then(() => {
-            // Clear local data — it's safe in the cloud
             localStorage.removeItem('playlearn_data');
-            location.reload(); // Will show landing page since userName is gone
+            location.reload();
         });
     });
 }
 
 function handleSaveName() {
     const name = usernameInput.value.trim();
-    if (!name) return;
+    if (!name) {
+        usernameError?.classList.add('visible');
+        usernameInput.focus();
+        return;
+    }
+    usernameError?.classList.remove('visible');
     savedData.userName = name;
-    
+
     const limitInp = document.getElementById('focus-limit-input');
     if (limitInp) {
-        savedData.maxCourses = parseInt(limitInp.value) || 5;
+        const parsed = parseInt(limitInp.value, 10);
+        savedData.maxCourses = parsed > 0 && parsed <= 100 ? parsed : 5;
     }
 
     saveToLocalStorage();
@@ -627,7 +727,7 @@ function handleSaveName() {
 }
 
 // ========================================
-//  CREATOR MODE
+//  CREATOR MODE (CONTAINMENT)
 // ========================================
 const SHARING_PAUSED_MESSAGE = 'Shared courses are temporarily unavailable while access protection is updated. Your personal courses and cloud sync still work.';
 const CreatorService = {
@@ -641,53 +741,27 @@ const CreatorService = {
     },
 
     createCourse: async () => {
-        // Do not create records, store passwords, or publish new share links.
         throw new Error(SHARING_PAUSED_MESSAGE);
     },
 
     fetchPlaylistVideos: async (playlistId) => {
-        // Use noembed to get playlist info — fetch first video to verify playlist exists
-        // Then build video list from YouTube embed API
-        const videos = [];
-        try {
-            // Try loading the playlist via a temporary hidden player
-            const response = await fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/playlist?list=${playlistId}&format=json`);
-            if (!response.ok) throw new Error("Playlist not found");
-        } catch (e) {
-            // Still try to proceed — oembed might not support playlists directly
-        }
-        
-        // We'll let the student's player handle the actual video list
-        // Save the playlistId so the player can load it
         return [{ id: playlistId, title: "Playlist" }];
     },
 
     loadSharedCourse: async () => {
-        // Client containment only. Firestore rules must also block old clients.
         throw new Error(SHARING_PAUSED_MESSAGE);
     },
 
-    incrementAccess: async () => {
-        // Sharing is paused: no anonymous counter writes.
-    }
+    incrementAccess: async () => {}
 };
 
-// --- Creator Form Elements ---
 const creatorGoogleBtn = document.getElementById('creator-google-btn');
-const creatorLoginSection = document.getElementById('creator-login-section');
-const creatorFormSection = document.getElementById('creator-form-section');
-const creatorPlaylistInput = document.getElementById('creator-playlist-input');
-const creatorTitleInput = document.getElementById('creator-title-input');
-const creatorPasswordInput = document.getElementById('creator-password-input');
-const createCourseBtn = document.getElementById('create-course-btn');
-const creatorResult = document.getElementById('creator-result');
-const shareLinkOutput = document.getElementById('share-link-output');
-const copyLinkBtn = document.getElementById('copy-link-btn');
+const createCourseBtn  = document.getElementById('create-course-btn');
+const shareLinkOutput  = document.getElementById('share-link-output');
+const copyLinkBtn      = document.getElementById('copy-link-btn');
 
-// No creator sign-in is needed while sharing is paused.
 if (creatorGoogleBtn) creatorGoogleBtn.disabled = true;
 
-// Update creator tab when auth changes -> now initCreatorDashboard
 async function initCreatorDashboard() {
     const user = getCurrentFirebaseUser();
     if (!user) {
@@ -695,21 +769,18 @@ async function initCreatorDashboard() {
         creatorTab.click();
         return;
     }
-    
-    // Show the creator screen
+
     show(creatorScreen);
 
-    // Set avatar & name
     const creatorAvatar = document.getElementById('creator-avatar');
     const creatorDropdownName = document.getElementById('creator-dropdown-name');
     const creatorGreeting = document.getElementById('creator-greeting');
-    
+
     const userName = user.displayName || 'Creator';
     if (creatorAvatar) creatorAvatar.textContent = userName.charAt(0).toUpperCase();
     if (creatorDropdownName) creatorDropdownName.textContent = userName;
     if (creatorGreeting) creatorGreeting.textContent = `Welcome, ${userName.split(' ')[0]}`;
 
-    // No shared-course collection reads while sharing is paused.
     document.getElementById('creator-existing-course').style.display = 'none';
     document.getElementById('creator-new-form').style.display = 'none';
     document.getElementById('creator-content-title').textContent = 'Shared courses temporarily unavailable';
@@ -717,20 +788,6 @@ async function initCreatorDashboard() {
     document.getElementById('creator-stat-privacy').textContent = 'Unavailable';
 }
 
-// Creator Theme Toggle
-document.getElementById('creator-theme-toggle')?.addEventListener('click', () => {
-    const currentTheme = document.documentElement.getAttribute('data-theme');
-    const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-    document.documentElement.setAttribute('data-theme', newTheme);
-    localStorage.setItem('playlearn_theme', newTheme);
-    
-    const icon = newTheme === 'light' ? '☀️' : '🌙';
-    document.getElementById('theme-toggle').textContent = icon + ' ' + (newTheme === 'light' ? 'Light' : 'Dark');
-    document.getElementById('landing-theme-toggle').textContent = icon;
-    document.getElementById('creator-theme-toggle').textContent = icon;
-});
-
-// Creator Profile Dropdown logic
 const creatorAvatar = document.getElementById('creator-avatar');
 const creatorDropdown = document.getElementById('creator-dropdown');
 if (creatorAvatar && creatorDropdown) {
@@ -738,11 +795,9 @@ if (creatorAvatar && creatorDropdown) {
         e.stopPropagation();
         creatorDropdown.classList.toggle('open');
     });
-    document.addEventListener('click', () => creatorDropdown.classList.remove('open'));
     creatorDropdown.addEventListener('click', e => e.stopPropagation());
 }
 
-// Creator Dropdown Actions
 document.getElementById('creator-switch-learner-btn')?.addEventListener('click', () => {
     creatorDropdown?.classList.remove('open');
     if (savedData.userName) {
@@ -759,67 +814,113 @@ if (creatorLogoutBtn) {
         creatorDropdown?.classList.remove('open');
         await AuthService.logout();
         localStorage.removeItem('playlearn_data');
-        location.reload(); // Clear session and reload cleanly
+        location.reload();
     });
 }
 
-// Creator: Copy existing course link
-const creatorCopyExistingBtn = document.getElementById('creator-copy-existing-btn');
-if (creatorCopyExistingBtn) {
-    creatorCopyExistingBtn.addEventListener('click', () => {
-        const url = document.getElementById('creator-existing-course').dataset.courseUrl;
-        navigator.clipboard.writeText(url).then(() => {
-            const originalText = creatorCopyExistingBtn.textContent;
-            creatorCopyExistingBtn.textContent = '✅ Link Copied!';
-            setTimeout(() => { creatorCopyExistingBtn.textContent = originalText; }, 2000);
-        });
-    });
-}
-
-// Shared-course management is paused. Existing records need server-side containment.
-// Creation stays disabled even if an old UI event is dispatched programmatically.
 if (createCourseBtn) {
     createCourseBtn.disabled = true;
     createCourseBtn.textContent = 'Sharing Temporarily Unavailable';
 }
 
-// Creator: Copy link
-if (copyLinkBtn) {
+if (copyLinkBtn && shareLinkOutput) {
     copyLinkBtn.addEventListener('click', () => {
         shareLinkOutput.select();
-        navigator.clipboard.writeText(shareLinkOutput.value).then(() => {
-            copyLinkBtn.textContent = 'Copied!';
-            setTimeout(() => { copyLinkBtn.textContent = 'Copy'; }, 2000);
-        });
+        navigator.clipboard.writeText(shareLinkOutput.value);
     });
 }
 
-// --- Shared Course URL Detection ---
 async function checkForSharedCourse() {
     const params = new URLSearchParams(window.location.search);
     if (!params.get('course')) return false;
-    // No Firestore read, password prompt or link import while sharing is paused.
     alert(SHARING_PAUSED_MESSAGE);
     window.history.replaceState({}, '', window.location.pathname);
     return false;
 }
 
 // ========================================
-//  DASHBOARD
+//  DASHBOARD & COURSE HELPERS
 // ========================================
+function getCourseMetrics(course) {
+    const videos = Array.isArray(course?.videos) ? course.videos : [];
+    const progressMap = course?.videosProgress || {};
+    const notesMap = course?.notes || {};
+    const totalVids = videos.length;
+    let completed = 0;
+    videos.forEach(v => {
+        if (v && progressMap[v.id]?.completed) completed++;
+    });
+    let noteCount = 0;
+    Object.values(notesMap).forEach(arr => {
+        if (Array.isArray(arr)) noteCount += arr.length;
+    });
+    const percent = totalVids > 0 ? Math.round((completed / totalVids) * 100) : 0;
+    const isDone = Boolean(course?.isCompleted || (totalVids > 0 && completed === totalVids));
+    const resumeIdx = Number.isInteger(course?.lastVideoIndex) && course.lastVideoIndex >= 0 && course.lastVideoIndex < totalVids
+        ? course.lastVideoIndex
+        : 0;
+    const nextVideo = totalVids > 0 ? videos[resumeIdx] : null;
+    return { totalVids, completed, noteCount, percent, isDone, resumeIdx, nextVideo };
+}
+
+function getActiveCoursesCount() {
+    return Object.values(savedData.courses || {}).filter(c => c && !getCourseMetrics(c).isDone).length;
+}
+
+function openImportDrawer(prefillSample = false) {
+    importErrorMsg?.classList.remove('visible');
+    importPanel.style.display = 'block';
+    if (prefillSample) {
+        playlistInput.value = SAMPLE_PLAYLIST_URL;
+        courseTitleInput.value = SAMPLE_PLAYLIST_TITLE;
+    }
+    playlistInput.focus();
+}
+
 toggleImportBtn.addEventListener('click', () => {
-    importPanel.style.display = importPanel.style.display === 'none' ? 'block' : 'none';
-    if (importPanel.style.display === 'block') playlistInput.focus();
+    const isHidden = importPanel.style.display === 'none';
+    if (isHidden) {
+        openImportDrawer(false);
+    } else {
+        importPanel.style.display = 'none';
+        importErrorMsg?.classList.remove('visible');
+    }
 });
+
 cancelImportBtn.addEventListener('click', () => {
     importPanel.style.display = 'none';
     playlistInput.value = '';
     courseTitleInput.value = '';
+    importErrorMsg?.classList.remove('visible');
 });
 
+samplePlaylistBtn?.addEventListener('click', () => {
+    playlistInput.value = SAMPLE_PLAYLIST_URL;
+    if (!courseTitleInput.value.trim()) {
+        courseTitleInput.value = SAMPLE_PLAYLIST_TITLE;
+    }
+    importErrorMsg?.classList.remove('visible');
+    courseTitleInput.focus();
+});
+
+playlistInput.addEventListener('input', () => importErrorMsg?.classList.remove('visible'));
 startBtn.addEventListener('click', handleNewImport);
 playlistInput.addEventListener('keypress', e => { if (e.key === 'Enter') handleNewImport(); });
 courseTitleInput.addEventListener('keypress', e => { if (e.key === 'Enter') handleNewImport(); });
+
+// Course Filters & Search
+document.querySelectorAll('.filter-pill').forEach(pill => {
+    pill.addEventListener('click', () => {
+        dashboardFilter = pill.dataset.filter || 'all';
+        document.querySelectorAll('.filter-pill').forEach(p => p.classList.toggle('active', p === pill));
+        renderCourseGrid();
+    });
+});
+
+courseSearchInput?.addEventListener('input', () => {
+    dashboardSearchQuery = courseSearchInput.value.trim().toLowerCase();
+    renderCourseGrid();
+});
 
 backBtn.addEventListener('click', () => {
     if (player && typeof player.pauseVideo === 'function') player.pauseVideo();
@@ -837,125 +938,255 @@ function getGreeting() {
     return 'Good evening';
 }
 
+function renderContinueBanner() {
+    if (!continueBanner) return;
+    const entries = Object.entries(savedData.courses || {});
+    const inProgress = entries.filter(([, c]) => {
+        if (!c) return false;
+        const m = getCourseMetrics(c);
+        return m.totalVids > 0 && !m.isDone;
+    });
+
+    if (inProgress.length === 0) {
+        continueBanner.classList.remove('visible');
+        return;
+    }
+
+    // Prefer the course matching lastAccessedCourseTitle
+    const preferred = inProgress.find(([, c]) => c.title === savedData.lastAccessedCourseTitle) || inProgress[0];
+    const [targetId, targetCourse] = preferred;
+    const metrics = getCourseMetrics(targetCourse);
+
+    continueCourseTitle.textContent = targetCourse.title || 'Untitled Course';
+    const lessonTitle = metrics.nextVideo?.title || `Lesson ${metrics.resumeIdx + 1}`;
+    continueCourseMeta.textContent = `Lesson ${metrics.resumeIdx + 1} of ${metrics.totalVids} · ${lessonTitle}`;
+    continueCoursePct.textContent = `${metrics.percent}%`;
+    continueCourseFill.style.width = `${metrics.percent}%`;
+    quickResumeBtn.onclick = () => resumeCourse(targetId);
+    continueBanner.classList.add('visible');
+}
+
+function updateFilterPillCounts() {
+    const allCourses = Object.values(savedData.courses || {}).filter(Boolean);
+    const completedCount = allCourses.filter(c => getCourseMetrics(c).isDone).length;
+    const activeCount = allCourses.length - completedCount;
+
+    document.querySelectorAll('.filter-pill').forEach(pill => {
+        const type = pill.dataset.filter;
+        if (type === 'all') pill.textContent = allCourses.length > 0 ? `All (${allCourses.length})` : 'All';
+        if (type === 'active') pill.textContent = activeCount > 0 ? `In Progress (${activeCount})` : 'In Progress';
+        if (type === 'completed') pill.textContent = completedCount > 0 ? `Completed (${completedCount})` : 'Completed';
+    });
+}
+
 function renderDashboard() {
     show(welcomeScreen);
     greetingText.innerText = `${getGreeting()}, ${savedData.userName}`;
-    userAvatar.innerText = savedData.userName.charAt(0).toUpperCase();
+    userAvatar.innerText = (savedData.userName || 'U').charAt(0).toUpperCase();
     profileName.innerText = savedData.userName;
 
     // Support Link Footer (always show hardcoded developer link)
     footerSupportLink.href = FocusTubeSecurity.SUPPORT_URL;
-    footerSupportLink.innerHTML = `💖 Support the Developer`;
+    footerSupportLink.textContent = '☕ Support the Developer';
 
-    // Topbar stat
+    // Topbar stats
+    const maxLimit = savedData.maxCourses || 5;
+    const activeCount = getActiveCoursesCount();
+    if (focusMeterStat) {
+        focusMeterStat.textContent = `${activeCount} / ${maxLimit} active`;
+    }
     totalTimeStat.innerText = formatHoursMins(savedData.totalStudyTime) + ' studied';
     const lastTitle = savedData.lastAccessedCourseTitle;
-    lastStudiedStat.innerText = lastTitle ? `Last studied: ${lastTitle}` : 'Add your first course to get started.';
+    lastStudiedStat.innerText = lastTitle ? `Last studied: ${lastTitle}` : 'Import a YouTube playlist to begin your first course.';
 
     // Activity insight cards
-    const courseCount = Object.keys(savedData.courses).filter(k => savedData.courses[k].videos && savedData.courses[k].videos.length > 0).length;
+    const courseCount = Object.keys(savedData.courses).filter(k => savedData.courses[k]?.videos?.length > 0).length;
     activityTime.innerText = formatHoursMins(savedData.totalStudyTime);
     activityCount.innerText = courseCount;
     activityLast.innerText = lastTitle || '—';
 
-    // Reset import
+    // Reset import panel
     importPanel.style.display = 'none';
     playlistInput.value = '';
     courseTitleInput.value = '';
+    importErrorMsg?.classList.remove('visible');
 
-    // Render cards
+    renderContinueBanner();
+    updateFilterPillCounts();
+    renderCourseGrid();
+}
+
+function renderCourseGrid() {
     dashboardGrid.innerHTML = '';
-    const courseIds = Object.keys(savedData.courses);
+    const courseIds = Object.keys(savedData.courses || {});
+    const controlsEl = document.getElementById('courses-controls');
 
     if (courseIds.length === 0) {
-        dashboardGrid.innerHTML = '<div class="empty-state">No courses yet. Click <strong>+ New Course</strong> to import a YouTube playlist.</div>';
+        if (controlsEl) controlsEl.style.display = 'none';
+        const empty = document.createElement('div');
+        empty.className = 'empty-state';
+        empty.innerHTML = `
+            <h3>Your study workspace is ready</h3>
+            <p>Import any public YouTube playlist to watch distraction-free, track progress per lesson, and capture timestamped notes.</p>
+            <div class="empty-state-actions">
+                <button type="button" class="btn-primary empty-import-btn">+ Import Playlist</button>
+                <button type="button" class="btn-ghost empty-sample-btn">✨ Load Sample Course</button>
+            </div>
+        `;
+        empty.querySelector('.empty-import-btn').addEventListener('click', () => openImportDrawer(false));
+        empty.querySelector('.empty-sample-btn').addEventListener('click', () => openImportDrawer(true));
+        dashboardGrid.appendChild(empty);
         return;
     }
 
-    courseIds.forEach(cId => {
+    if (controlsEl) controlsEl.style.display = 'flex';
+
+    const filteredIds = courseIds.filter(cId => {
+        const c = savedData.courses[cId];
+        if (!c) return false;
+        const metrics = getCourseMetrics(c);
+        if (dashboardFilter === 'active' && metrics.isDone) return false;
+        if (dashboardFilter === 'completed' && !metrics.isDone) return false;
+        if (dashboardSearchQuery) {
+            const titleMatch = (c.title || '').toLowerCase().includes(dashboardSearchQuery);
+            const videoMatch = (c.videos || []).some(v => (v.title || '').toLowerCase().includes(dashboardSearchQuery));
+            if (!titleMatch && !videoMatch) return false;
+        }
+        return true;
+    });
+
+    if (filteredIds.length === 0) {
+        const noMatch = document.createElement('div');
+        noMatch.className = 'empty-state';
+        noMatch.innerHTML = `
+            <h3>No matching courses</h3>
+            <p>Try clearing your search or switching the status filter.</p>
+            <div class="empty-state-actions">
+                <button type="button" class="btn-ghost reset-filter-btn">Reset Filters</button>
+            </div>
+        `;
+        noMatch.querySelector('.reset-filter-btn').addEventListener('click', () => {
+            dashboardFilter = 'all';
+            dashboardSearchQuery = '';
+            if (courseSearchInput) courseSearchInput.value = '';
+            document.querySelectorAll('.filter-pill').forEach(p => p.classList.toggle('active', p.dataset.filter === 'all'));
+            renderCourseGrid();
+        });
+        dashboardGrid.appendChild(noMatch);
+        return;
+    }
+
+    filteredIds.forEach(cId => {
         const c = savedData.courses[cId];
         if (!c) return;
         if (!c.videos) c.videos = [];
         if (!c.videosProgress) c.videosProgress = {};
         if (!c.notes) c.notes = {};
         if (!c.title) c.title = 'Untitled Course';
-        const totalVids = c.videos.length || 0;
-        let completed = 0;
-        if (totalVids > 0) {
-            Object.keys(c.videosProgress).forEach(vId => {
-                if (c.videosProgress[vId] && c.videosProgress[vId].completed) completed++;
-            });
-        }
-        const percent = totalVids > 0 ? Math.round((completed / totalVids) * 100) : 0;
-        const isDone = totalVids > 0 && percent === 100;
+
+        const { totalVids, completed, noteCount, percent, isDone, resumeIdx, nextVideo } = getCourseMetrics(c);
         const title = c.title || 'Untitled Course';
         const thumbnailId = totalVids > 0 && c.videos[0] && FocusTubeSecurity.safeId(c.videos[0].id) ? c.videos[0].id : null;
-        const thumbUrl = thumbnailId ? `https://img.youtube.com/vi/${thumbnailId}/mqdefault.jpg` : 'https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&q=80&w=600';
 
         const card = document.createElement('div');
         card.className = `course-card${isDone ? ' completed' : ''}`;
         card.innerHTML = `
             <div class="course-card-thumb">
-                <div class="card-overlay">
-                    <button class="overlay-btn rename" title="Rename">✏️ Rename</button>
-                    <button class="overlay-btn export-btn" title="Export Study Guide">📥 Export</button>
-                    <button class="overlay-btn delete-btn" title="Delete">🗑️ Delete</button>
+                <div class="card-thumb-badges">
+                    <span class="thumb-pill status-pill"></span>
+                    <span class="thumb-pill count-pill"></span>
                 </div>
             </div>
             <div class="course-card-body">
-                <h4 class="course-card-title"></h4>
+                <h3 class="course-card-title"></h3>
+                <p class="course-card-next"></p>
                 <div class="course-card-meta">
-                    <span>${completed}/${totalVids} modules</span>
-                    <span>${percent}%</span>
+                    <span class="meta-summary"></span>
+                    <span class="meta-pct">${percent}%</span>
                 </div>
                 <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:${percent}%"></div></div>
+                <div class="card-actions-bar">
+                    <span class="card-resume-label"></span>
+                    <div class="card-utility-btns">
+                        <button type="button" class="overlay-btn rename" title="Rename course">Rename</button>
+                        <button type="button" class="overlay-btn export-btn" title="Export Markdown notes">Export</button>
+                        <button type="button" class="overlay-btn delete-btn" title="Remove course">Delete</button>
+                    </div>
+                </div>
             </div>
         `;
 
-        card.querySelector('.course-card-thumb').style.backgroundImage = `url("${thumbUrl}")`;
-        card.querySelector('.course-card-title').textContent = title;
-        card.querySelector('.course-card-title').title = title;
+        const thumbEl = card.querySelector('.course-card-thumb');
+        if (thumbnailId) {
+            thumbEl.style.backgroundImage = `url("https://img.youtube.com/vi/${thumbnailId}/mqdefault.jpg")`;
+        }
 
-        // Delete — two-click safety (no confirm dialog)
+        const statusPill = card.querySelector('.status-pill');
+        if (isDone) {
+            statusPill.textContent = '✓ Completed';
+            statusPill.classList.add('done-pill');
+        } else if (completed > 0 || percent > 0) {
+            statusPill.textContent = 'In Progress';
+        } else {
+            statusPill.textContent = 'Ready';
+        }
+
+        card.querySelector('.count-pill').textContent = `${totalVids} ${totalVids === 1 ? 'lesson' : 'lessons'}`;
+
+        const titleEl = card.querySelector('.course-card-title');
+        titleEl.textContent = title;
+        titleEl.title = title;
+
+        const nextEl = card.querySelector('.course-card-next');
+        if (isDone) {
+            nextEl.textContent = 'All lessons completed';
+        } else if (nextVideo) {
+            nextEl.textContent = `Lesson ${resumeIdx + 1}: ${nextVideo.title || 'Untitled Video'}`;
+        } else {
+            nextEl.textContent = 'Open to load playlist lessons';
+        }
+
+        const notesSuffix = noteCount > 0 ? ` · ${noteCount} ${noteCount === 1 ? 'note' : 'notes'}` : '';
+        card.querySelector('.meta-summary').textContent = `${completed}/${totalVids} done${notesSuffix}`;
+        card.querySelector('.card-resume-label').textContent = isDone ? 'Review →' : (completed > 0 ? 'Continue →' : 'Start →');
+
+        // Delete — two-click safety
         const delBtn = card.querySelector('.delete-btn');
         let confirmPending = false;
         delBtn.addEventListener('click', e => {
             e.stopPropagation();
             e.preventDefault();
-            
             if (!confirmPending) {
-                // First click: change to confirmation state
                 confirmPending = true;
-                delBtn.textContent = '⚠️ Sure?';
-                delBtn.style.background = 'rgba(239,68,68,0.4)';
-                delBtn.style.borderColor = '#ef4444';
-                
-                // Auto-reset after 3 seconds
+                delBtn.textContent = 'Sure?';
+                delBtn.classList.add('confirming');
                 setTimeout(() => {
                     if (confirmPending) {
                         confirmPending = false;
-                        delBtn.textContent = '🗑️ Delete';
-                        delBtn.style.background = '';
-                        delBtn.style.borderColor = '';
+                        delBtn.textContent = 'Delete';
+                        delBtn.classList.remove('confirming');
                     }
                 }, 3000);
             } else {
-                // Second click: actually delete
+                const removedTitle = c.title;
                 delete savedData.courses[cId];
+                if (savedData.lastAccessedCourseTitle === removedTitle) {
+                    savedData.lastAccessedCourseTitle = '';
+                }
                 saveToLocalStorage();
                 forceCloudSync();
                 renderDashboard();
+                showToast(`Removed "${removedTitle}"`, 'info');
             }
         });
 
-        const renameBtn = card.querySelector('.rename');
         const exportBtn = card.querySelector('.export-btn');
         exportBtn.addEventListener('click', e => {
             e.stopPropagation();
             exportCourseNotes(cId);
         });
 
-        const titleEl = card.querySelector('.course-card-title');
+        const renameBtn = card.querySelector('.rename');
         renameBtn.addEventListener('click', e => {
             e.stopPropagation();
             if (titleEl.querySelector('input')) return;
@@ -968,16 +1199,30 @@ function renderDashboard() {
             titleEl.appendChild(inp);
             inp.focus();
             inp.select();
+
+            let committed = false;
             const commit = () => {
+                if (committed) return;
+                committed = true;
                 const v = inp.value.trim();
-                if (v) {
+                if (v && v !== original) {
                     savedData.courses[cId].title = v;
+                    if (savedData.lastAccessedCourseTitle === original) {
+                        savedData.lastAccessedCourseTitle = v;
+                    }
                     saveToLocalStorage();
+                    showToast('Course renamed', 'success');
                 }
                 renderDashboard();
             };
             inp.addEventListener('blur', commit);
-            inp.addEventListener('keypress', ev => { if (ev.key === 'Enter') commit(); });
+            inp.addEventListener('keydown', ev => {
+                if (ev.key === 'Enter') commit();
+                if (ev.key === 'Escape') {
+                    committed = true;
+                    renderDashboard();
+                }
+            });
             inp.addEventListener('click', ev => ev.stopPropagation());
         });
 
@@ -989,23 +1234,54 @@ function renderDashboard() {
 // ========================================
 //  IMPORT / LOAD COURSE
 // ========================================
+function extractPlaylistIdFromInput(rawInput) {
+    const trimmed = rawInput.trim();
+    if (!trimmed) return '';
+    if (trimmed.includes('list=')) {
+        try {
+            return new URL(trimmed).searchParams.get('list') || '';
+        } catch (e) {
+            return trimmed.split('list=')[1]?.split('&')[0] || '';
+        }
+    }
+    return trimmed;
+}
+
+function showImportError(message) {
+    if (importErrorMsg) {
+        importErrorMsg.textContent = message;
+        importErrorMsg.classList.add('visible');
+    } else {
+        showToast(message, 'error');
+    }
+}
+
 function handleNewImport() {
     const inputVal = playlistInput.value.trim();
     const courseName = courseTitleInput.value.trim();
-    if (!inputVal) return;
-
-    // 1. Focus Limit Check
-    const activeCount = Object.keys(savedData.courses).length;
-    if (activeCount >= (savedData.maxCourses || 5)) {
-        showFocusWarning();
+    if (!inputVal) {
+        showImportError('Paste a YouTube playlist URL or playlist ID to import.');
+        playlistInput.focus();
         return;
     }
 
-    let playlistId = inputVal;
-    if (inputVal.includes('list=')) {
-        try { playlistId = new URL(inputVal).searchParams.get('list'); }
-        catch (e) { playlistId = inputVal.split('list=')[1].split('&')[0]; }
+    const playlistId = extractPlaylistIdFromInput(inputVal);
+    if (!FocusTubeSecurity.safeId(playlistId)) {
+        showImportError('Invalid YouTube playlist URL or ID. Look for a URL containing "?list=PL...".');
+        playlistInput.focus();
+        return;
     }
+
+    // If course already exists, resume it directly without counting against focus limit
+    if (!savedData.courses[playlistId]) {
+        const activeCount = getActiveCoursesCount();
+        if (activeCount >= (savedData.maxCourses || 5)) {
+            showFocusWarning();
+            return;
+        }
+    }
+
+    importErrorMsg?.classList.remove('visible');
     loadCourseUI(playlistId, courseName);
 }
 
@@ -1015,11 +1291,16 @@ function resumeCourse(playlistId) {
 
 function loadCourseUI(playlistId, optionalName) {
     if (!FocusTubeSecurity.safeId(playlistId)) {
-        alert('Invalid YouTube playlist ID.');
+        showImportError('Invalid YouTube playlist ID.');
         return;
     }
     currentPlaylistId = playlistId;
-    lastSoughtId = ""; // Reset so seek-to-saved-time works on re-entry
+    lastSoughtId = "";
+    lessonSearchQuery = "";
+    notesScope = "lesson";
+    if (lessonSearchInput) lessonSearchInput.value = "";
+    notesScopeLessonBtn?.classList.add('active');
+    notesScopeAllBtn?.classList.remove('active');
 
     if (savedData.courses[playlistId]) {
         courseData = savedData.courses[playlistId];
@@ -1029,7 +1310,10 @@ function loadCourseUI(playlistId, optionalName) {
         courseData = {
             id: playlistId,
             title: optionalName || 'Untitled Course',
-            videos: [], videosProgress: {}, notes: {}, lastVideoIndex: 0
+            videos: [],
+            videosProgress: {},
+            notes: {},
+            lastVideoIndex: 0
         };
         savedData.courses[playlistId] = courseData;
     }
@@ -1038,16 +1322,111 @@ function loadCourseUI(playlistId, optionalName) {
     syncCurrentCourseToStorage();
 
     sidebarTitle.innerText = courseData.title;
+    updateActiveLessonHeader();
     show(courseScreen);
     videoListEl.innerHTML = '<li class="video-item" style="justify-content:center;color:var(--text-tertiary);padding:2rem;">Loading playlist…</li>';
     initPlaylistPlayer(playlistId);
 }
 
 // ========================================
+//  STUDY WORKSPACE CONTROLS
+// ========================================
+toggleSidebarBtn?.addEventListener('click', () => {
+    const collapsed = courseScreen.classList.toggle('sidebar-collapsed');
+    toggleSidebarBtn.textContent = collapsed ? '☰ Show Lessons' : '☰ Lessons';
+});
+
+toggleNotesLayoutBtn?.addEventListener('click', () => {
+    const isBottom = courseScreen.classList.toggle('notes-bottom');
+    localStorage.setItem('playlearn_notes_layout', isBottom ? 'bottom' : 'side');
+    toggleNotesLayoutBtn.textContent = isBottom ? '◫ Side Notes' : '◫ Bottom Notes';
+});
+
+prevVideoBtn?.addEventListener('click', () => {
+    if (currentVideoIndex > 0) {
+        loadSpecificVideo(currentVideoIndex - 1);
+    }
+});
+
+nextVideoBtn?.addEventListener('click', () => {
+    if (courseData.videos && currentVideoIndex < courseData.videos.length - 1) {
+        loadSpecificVideo(currentVideoIndex + 1);
+    }
+});
+
+toggleCompleteBtn?.addEventListener('click', () => {
+    if (!courseData.videos || !courseData.videos[currentVideoIndex]) return;
+    const vid = courseData.videos[currentVideoIndex];
+    if (!courseData.videosProgress[vid.id]) {
+        courseData.videosProgress[vid.id] = { watchTime: 0, completed: false };
+    }
+    const nextDone = !courseData.videosProgress[vid.id].completed;
+    courseData.videosProgress[vid.id].completed = nextDone;
+    if (!nextDone) {
+        courseData.isCompleted = false;
+    }
+    syncCurrentCourseToStorage();
+    renderSidebar();
+    updateActiveLessonHeader();
+    if (nextDone) {
+        showToast('Lesson marked complete', 'success');
+        checkCourseCompletion();
+    } else {
+        showToast('Lesson marked in progress', 'info');
+    }
+});
+
+lessonSearchInput?.addEventListener('input', () => {
+    lessonSearchQuery = lessonSearchInput.value.trim().toLowerCase();
+    renderSidebar();
+});
+
+notesScopeLessonBtn?.addEventListener('click', () => {
+    notesScope = 'lesson';
+    notesScopeLessonBtn.classList.add('active');
+    notesScopeAllBtn?.classList.remove('active');
+    renderNotes();
+});
+
+notesScopeAllBtn?.addEventListener('click', () => {
+    notesScope = 'course';
+    notesScopeAllBtn.classList.add('active');
+    notesScopeLessonBtn?.classList.remove('active');
+    renderNotes();
+});
+
+function updateActiveLessonHeader() {
+    const videos = courseData.videos || [];
+    const total = videos.length;
+    const currentVid = videos[currentVideoIndex];
+
+    if (activeLessonBadge) {
+        activeLessonBadge.textContent = total > 0
+            ? `Lesson ${currentVideoIndex + 1} of ${total}`
+            : 'Loading Playlist';
+    }
+    if (activeLessonTitle) {
+        activeLessonTitle.textContent = currentVid?.title || courseData.title || 'Loading lesson…';
+    }
+    if (prevVideoBtn) {
+        prevVideoBtn.disabled = currentVideoIndex <= 0;
+    }
+    if (nextVideoBtn) {
+        nextVideoBtn.disabled = total === 0 || currentVideoIndex >= total - 1;
+    }
+    if (toggleCompleteBtn) {
+        const isDone = Boolean(currentVid && courseData.videosProgress?.[currentVid.id]?.completed);
+        toggleCompleteBtn.disabled = total === 0;
+        toggleCompleteBtn.textContent = isDone ? '✓ Completed' : '○ Mark Done';
+        toggleCompleteBtn.classList.toggle('is-complete', isDone);
+    }
+}
+
+// ========================================
 //  YOUTUBE PLAYER
 // ========================================
 function initPlaylistPlayer(playlistId) {
-    playerSessionId++; // Invalidate any pending checkPlaylist retry chains
+    playerSessionId++;
     if (player && typeof player.destroy === 'function') player.destroy();
 
     if (!document.getElementById('player')) {
@@ -1058,34 +1437,43 @@ function initPlaylistPlayer(playlistId) {
     }
 
     playlistLoaded = false;
-    player = new YT.Player('player', {
-        height: '100%', width: '100%',
-        host: 'https://www.youtube.com',
-        playerVars: { 
-            playsinline: 1, 
-            rel: 0, 
-            modestbranding: 1, 
-            listType: 'playlist', 
-            list: playlistId,
-            origin: window.location.origin
-        },
-        events: { 
-            onReady: onPlayerReady, 
-            onStateChange: onPlayerStateChange,
-            onError: (e) => {
-                console.error("YouTube Player Error:", e.data);
-                const msg = (e.data === 150 || e.data === 101) 
-                    ? "Embedding Restricted. This playlist is private or restricted by its owner."
-                    : "Unable to load playlist. Check your internet connection or URL.";
-                videoListEl.innerHTML = `<li class="video-item error" style="justify-content:center;color:var(--red);padding:2rem;text-align:center;">${msg}</li>`;
+    if (typeof YT !== 'undefined' && typeof YT.Player === 'function') {
+        player = new YT.Player('player', {
+            height: '100%',
+            width: '100%',
+            host: 'https://www.youtube.com',
+            playerVars: {
+                playsinline: 1,
+                rel: 0,
+                modestbranding: 1,
+                listType: 'playlist',
+                list: playlistId,
+                origin: window.location.origin
+            },
+            events: {
+                onReady: onPlayerReady,
+                onStateChange: onPlayerStateChange,
+                onError: (e) => {
+                    console.error("YouTube Player Error:", e.data);
+                    const msg = (e.data === 150 || e.data === 101)
+                        ? "Embedding restricted. This playlist is private or disabled for external playback by its creator."
+                        : "Unable to load playlist. Check your internet connection or verify the playlist URL.";
+                    videoListEl.innerHTML = '';
+                    const errLi = document.createElement('li');
+                    errLi.className = 'video-item error';
+                    errLi.style.cssText = 'justify-content:center;color:var(--red);padding:2rem 1rem;text-align:center;';
+                    errLi.textContent = msg;
+                    videoListEl.appendChild(errLi);
+                }
             }
-        }
-    });
+        });
+    }
 
     if (courseData.videos && courseData.videos.length > 0) {
         playlistLoaded = true;
         renderSidebar();
         renderNotes();
+        updateActiveLessonHeader();
         setTimeout(() => loadSpecificVideo(currentVideoIndex), 1000);
     }
 }
@@ -1113,7 +1501,7 @@ function onPlayerReady() { checkPlaylist(); }
 
 function onPlayerStateChange(event) {
     checkPlaylist();
-    if (event.data === YT.PlayerState.PLAYING) {
+    if (typeof YT !== 'undefined' && YT.PlayerState && event.data === YT.PlayerState.PLAYING) {
         syncVideoIndex();
         startProgressTracker();
     } else {
@@ -1123,7 +1511,8 @@ function onPlayerStateChange(event) {
 }
 
 function syncVideoIndex() {
-    const currentId = player.getVideoData().video_id;
+    if (!player || typeof player.getVideoData !== 'function') return;
+    const currentId = player.getVideoData()?.video_id;
     const index = courseData.videos.findIndex(v => v.id === currentId);
     if (index !== -1 && index !== currentVideoIndex) {
         currentVideoIndex = index;
@@ -1131,15 +1520,13 @@ function syncVideoIndex() {
         syncCurrentCourseToStorage();
         renderSidebar();
         renderNotes();
+        updateActiveLessonHeader();
     }
 
-    // Progress Resume (Seek) — Added small delay for reliability
     if (currentId && currentId !== lastSoughtId) {
         lastSoughtId = currentId;
         const progress = courseData.videosProgress[currentId];
         if (progress && progress.watchTime > 0 && !progress.completed) {
-            // Seek to saved time
-            // Delay seek slightly to ensure player is ready
             setTimeout(() => {
                 if (player && typeof player.seekTo === 'function') {
                     player.seekTo(progress.watchTime, true);
@@ -1153,6 +1540,7 @@ function syncVideoIndex() {
             courseData.videos[index].title = vData.title;
             syncCurrentCourseToStorage();
             renderSidebar();
+            updateActiveLessonHeader();
         }
     }
 }
@@ -1170,8 +1558,8 @@ async function buildCourseData(videoIdsList) {
     syncCurrentCourseToStorage();
     renderSidebar();
     renderNotes();
+    updateActiveLessonHeader();
 
-    // Fetch individual video titles (throttled — 3 at a time)
     const fetchTitle = async (vid, idx) => {
         try {
             const r = await fetch(`https://noembed.com/embed?url=https://www.youtube.com/watch?v=${vid.id}`);
@@ -1179,20 +1567,20 @@ async function buildCourseData(videoIdsList) {
             if (data?.title) courseData.videos[idx].title = data.title;
         } catch (e) {}
     };
-    // Process in batches of 3 — render ONCE per batch to avoid DOM thrashing
     for (let i = 0; i < courseData.videos.length; i += 3) {
         const batch = courseData.videos.slice(i, i + 3);
         await Promise.all(batch.map((vid, j) => fetchTitle(vid, i + j)));
-        renderSidebar(); // One render per batch instead of one per video
+        renderSidebar();
+        updateActiveLessonHeader();
         if (i + 3 < courseData.videos.length) {
-            await new Promise(r => setTimeout(r, 150)); // Rate-limit noembed.com
+            await new Promise(r => setTimeout(r, 150));
         }
     }
     syncCurrentCourseToStorage();
 }
 
 // ========================================
-//  SIDEBAR
+//  CURRICULUM SIDEBAR
 // ========================================
 function renderSidebar() {
     if (!courseData.videos || !courseData.videos.length) return;
@@ -1201,21 +1589,37 @@ function renderSidebar() {
 
     courseData.videos.forEach((vid, index) => {
         const progress = courseData.videosProgress[vid.id];
-        const done = progress && progress.completed;
+        const done = Boolean(progress && progress.completed);
         if (done) completedCount++;
 
+        if (lessonSearchQuery && !(vid.title || '').toLowerCase().includes(lessonSearchQuery)) {
+            return;
+        }
+
+        const lessonNotes = courseData.notes?.[vid.id]?.length || 0;
         const li = document.createElement('li');
         li.className = `video-item${index === currentVideoIndex ? ' active' : ''}`;
         li.innerHTML = `
+            <span class="video-index">${String(index + 1).padStart(2, '0')}</span>
             <div class="video-thumbnail"></div>
             <div class="video-info">
                 <span class="video-title"></span>
-                <span class="video-status">${done ? '✓ Done' : (progress && progress.watchTime > 0 ? '◔ In progress' : '○ Not started')}</span>
+                <div class="video-meta-row">
+                    <span class="video-status${done ? ' is-done' : ''}">${done ? '✓ Done' : (progress && progress.watchTime > 0 ? '◔ In progress' : '○ Not started')}</span>
+                    <span class="video-note-pill" style="display:none;"></span>
+                </div>
             </div>
         `;
         const videoTitle = li.querySelector('.video-title');
         videoTitle.textContent = vid.title;
         videoTitle.title = vid.title;
+
+        if (lessonNotes > 0) {
+            const notePill = li.querySelector('.video-note-pill');
+            notePill.textContent = `${lessonNotes} ${lessonNotes === 1 ? 'note' : 'notes'}`;
+            notePill.style.display = 'inline-block';
+        }
+
         if (FocusTubeSecurity.safeId(vid.id)) {
             li.querySelector('.video-thumbnail').style.backgroundImage = `url("https://img.youtube.com/vi/${vid.id}/default.jpg")`;
         }
@@ -1223,17 +1627,33 @@ function renderSidebar() {
         videoListEl.appendChild(li);
     });
 
-    const pct = Math.round((completedCount / courseData.videos.length) * 100);
+    if (videoListEl.children.length === 0 && lessonSearchQuery) {
+        const emptyLi = document.createElement('li');
+        emptyLi.style.cssText = 'padding:1.5rem 1rem;text-align:center;color:var(--text-tertiary);font-size:0.8rem;';
+        emptyLi.textContent = 'No lessons match your filter.';
+        videoListEl.appendChild(emptyLi);
+    }
+
+    const total = courseData.videos.length;
+    const pct = Math.round((completedCount / total) * 100);
     totalProgressBar.style.width = `${pct}%`;
     progressText.innerText = `${pct}%`;
+    if (sidebarLessonCount) {
+        sidebarLessonCount.textContent = `${completedCount} / ${total} completed`;
+    }
 }
 
 function loadSpecificVideo(index) {
+    if (!courseData.videos || index < 0 || index >= courseData.videos.length) return;
     currentVideoIndex = index;
     courseData.lastVideoIndex = index;
+    currentVideoFill.style.width = '0%';
     syncCurrentCourseToStorage();
     renderSidebar();
     renderNotes();
+    updateActiveLessonHeader();
+    const activeItem = videoListEl.querySelector('.video-item.active');
+    activeItem?.scrollIntoView({ block: 'nearest' });
     if (player && typeof player.playVideoAt === 'function') player.playVideoAt(index);
 }
 
@@ -1259,25 +1679,28 @@ function stopProgressTracker() {
 
 function saveCurrentProgress() {
     if (!player || typeof player.getCurrentTime !== 'function' || !courseData.videos || !courseData.videos.length) return;
+    const currentVid = courseData.videos[currentVideoIndex];
+    if (!currentVid) return;
     const t = Math.floor(player.getCurrentTime());
     const d = Math.floor(player.getDuration());
-    const vid = courseData.videos[currentVideoIndex].id;
+    const vid = currentVid.id;
     if (!courseData.videosProgress[vid]) courseData.videosProgress[vid] = { watchTime: 0, completed: false };
     courseData.videosProgress[vid].watchTime = t;
     if (d > 0 && t / d > 0.9) {
         if (!courseData.videosProgress[vid].completed) {
             courseData.videosProgress[vid].completed = true;
             renderSidebar();
+            updateActiveLessonHeader();
             checkCourseCompletion();
         }
     }
 }
 
 function checkCourseCompletion() {
-    if (courseData.isCompleted) return; // Only celebrate once
+    if (courseData.isCompleted) return;
     if (!courseData.videos || courseData.videos.length === 0) return;
-    
-    const allDone = courseData.videos.every(v => 
+
+    const allDone = courseData.videos.every(v =>
         courseData.videosProgress[v.id] && courseData.videosProgress[v.id].completed
     );
 
@@ -1289,68 +1712,69 @@ function checkCourseCompletion() {
 }
 
 function triggerCelebration() {
-    // 1. Confetti burst
-    const duration = 3 * 1000;
-    const end = Date.now() + duration;
+    if (typeof confetti === 'function') {
+        const duration = 2600;
+        const end = Date.now() + duration;
 
-    (function frame() {
-        confetti({
-            particleCount: 5,
-            angle: 60,
-            spread: 55,
-            origin: { x: 0 },
-            colors: ['#FFD700', '#FFA500', '#8b5cf6']
-        });
-        confetti({
-            particleCount: 5,
-            angle: 120,
-            spread: 55,
-            origin: { x: 1 },
-            colors: ['#FFD700', '#FFA500', '#8b5cf6']
-        });
+        (function frame() {
+            confetti({
+                particleCount: 4,
+                angle: 60,
+                spread: 55,
+                origin: { x: 0 },
+                colors: ['#128396', '#10b981', '#f59e0b']
+            });
+            confetti({
+                particleCount: 4,
+                angle: 120,
+                spread: 55,
+                origin: { x: 1 },
+                colors: ['#128396', '#10b981', '#f59e0b']
+            });
 
-        if (Date.now() < end) {
-            requestAnimationFrame(frame);
-        }
-    }());
+            if (Date.now() < end) {
+                requestAnimationFrame(frame);
+            }
+        }());
+    }
 
-    // 2. Populate and show modal
     let totalSecs = 0;
-    Object.values(courseData.videosProgress).forEach(p => totalSecs += (p.watchTime || 0));
+    Object.values(courseData.videosProgress).forEach(p => { totalSecs += (p.watchTime || 0); });
     const h = Math.floor(totalSecs / 3600);
     const m = Math.floor((totalSecs % 3600) / 60);
     compTime.innerText = `${h}h ${m}m`;
-    
+
     let noteCount = 0;
-    Object.values(courseData.notes).forEach(cat => noteCount += cat.length);
+    Object.values(courseData.notes).forEach(cat => { noteCount += cat.length; });
     compNotes.innerText = noteCount;
 
     setTimeout(() => {
         completionModal.classList.add('active');
-    }, 1000);
+    }, 800);
 }
 
 function showFocusWarning() {
     const max = savedData.maxCourses || 5;
-    focusWarningDesc.innerText = `You set a focus limit of ${max} courses to stay productive. Finish or remove a course before starting something new.`;
+    focusWarningDesc.innerText = `You set an active focus limit of ${max} courses to prevent tutorial overload. Select an active course below to resume and finish it, or remove one from your workspace.`;
 
-    // Build course list
     focusCourseList.innerHTML = '';
-    Object.values(savedData.courses).forEach(c => {
-        const totalVids = c.videos ? c.videos.length : 0;
-        let completed = 0;
-        if (c.videosProgress) {
-            Object.values(c.videosProgress).forEach(p => { if (p.completed) completed++; });
-        }
-        const pct = totalVids > 0 ? Math.round((completed / totalVids) * 100) : 0;
+    Object.entries(savedData.courses).forEach(([cId, c]) => {
+        if (!c) return;
+        const { percent, isDone } = getCourseMetrics(c);
+        if (isDone && Object.keys(savedData.courses).length > max) return;
+
         const item = document.createElement('div');
         item.className = 'focus-course-item';
         item.innerHTML = `
             <span class="course-dot"></span>
             <span class="focus-course-title"></span>
-            <span class="course-pct">${pct}% done</span>
+            <span class="course-pct">${percent}% done</span>
         `;
         item.querySelector('.focus-course-title').textContent = c.title || 'Untitled Course';
+        item.addEventListener('click', () => {
+            focusWarningModal.classList.remove('active');
+            resumeCourse(cId);
+        });
         focusCourseList.appendChild(item);
     });
 
@@ -1374,59 +1798,182 @@ function updateCurrentVideoBar() {
 }
 
 // ========================================
-//  NOTES
+//  NOTES (TIMESTAMPED, EDITABLE, DUAL-SCOPE)
 // ========================================
+function parseTimestampPrefix(rawText) {
+    const hms = rawText.match(/^\[(\d+):(\d{2}):(\d{2})\]\s*/);
+    if (hms) {
+        return {
+            seconds: parseInt(hms[1], 10) * 3600 + parseInt(hms[2], 10) * 60 + parseInt(hms[3], 10),
+            cleanedText: rawText.slice(hms[0].length)
+        };
+    }
+    const ms = rawText.match(/^\[(\d+):(\d{2})\]\s*/);
+    if (ms) {
+        return {
+            seconds: parseInt(ms[1], 10) * 60 + parseInt(ms[2], 10),
+            cleanedText: rawText.slice(ms[0].length)
+        };
+    }
+    return null;
+}
+
 addTimestampBtn.addEventListener('click', () => {
     if (!player || typeof player.getCurrentTime !== 'function') return;
-    const time = Math.floor(player.getCurrentTime());
-    notesInput.value = `[${formatTime(time)}] ` + notesInput.value;
+    const time = Math.floor(player.getCurrentTime() || 0);
+    const cleaned = notesInput.value.replace(/^\[\d+(?::\d{2}){1,2}\]\s*/, '');
+    notesInput.value = `[${formatTime(time)}] ` + cleaned;
     notesInput.focus();
-    player.pauseVideo();
+    if (typeof player.pauseVideo === 'function') player.pauseVideo();
 });
 
-saveNoteBtn.addEventListener('click', () => {
-    const text = notesInput.value.trim();
-    if (!text || !courseData.videos || !courseData.videos.length) return;
-    const match = text.match(/^\[(\d+):(\d+)\]/);
-    let time = Math.floor(player.getCurrentTime?.() || 0);
-    if (match) time = parseInt(match[1]) * 60 + parseInt(match[2]);
+function handleSaveNote() {
+    const raw = notesInput.value.trim();
+    if (!raw || !courseData.videos || !courseData.videos.length) return;
+
+    const parsed = parseTimestampPrefix(raw);
+    const time = parsed
+        ? parsed.seconds
+        : Math.floor(player?.getCurrentTime?.() || 0);
+    const bodyText = parsed ? parsed.cleanedText.trim() : raw;
+    if (!bodyText) return;
 
     const videoId = courseData.videos[currentVideoIndex].id;
     if (!courseData.notes[videoId]) courseData.notes[videoId] = [];
-    courseData.notes[videoId].push({ time, text: text.replace(/^\[\d+:\d+\]\s*/, '') });
+    courseData.notes[videoId].push({ time, text: bodyText });
     courseData.notes[videoId].sort((a, b) => a.time - b.time);
     syncCurrentCourseToStorage();
     renderNotes();
+    renderSidebar();
     notesInput.value = '';
+    showToast(`Saved note at ${formatTime(time)}`, 'success');
+}
+
+saveNoteBtn.addEventListener('click', handleSaveNote);
+notesInput.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        handleSaveNote();
+    }
 });
 
 function renderNotes() {
     notesListEl.innerHTML = '';
     if (!courseData.videos || !courseData.videos.length) return;
-    const notes = courseData.notes[courseData.videos[currentVideoIndex].id] || [];
-    if (!notes.length) {
-        notesListEl.innerHTML = '<p style="color:var(--text-tertiary);text-align:center;padding:2rem 0;font-size:0.8125rem;">No notes yet. Use the timestamp button to mark key moments.</p>';
+
+    const entries = [];
+    if (notesScope === 'course') {
+        courseData.videos.forEach((vid, vIdx) => {
+            const vidNotes = courseData.notes[vid.id] || [];
+            vidNotes.forEach((note, nIdx) => {
+                entries.push({ videoId: vid.id, videoIndex: vIdx, videoTitle: vid.title, note, noteIndex: nIdx });
+            });
+        });
+    } else {
+        const currentVid = courseData.videos[currentVideoIndex];
+        if (currentVid) {
+            (courseData.notes[currentVid.id] || []).forEach((note, nIdx) => {
+                entries.push({
+                    videoId: currentVid.id,
+                    videoIndex: currentVideoIndex,
+                    videoTitle: currentVid.title,
+                    note,
+                    noteIndex: nIdx
+                });
+            });
+        }
+    }
+
+    if (!entries.length) {
+        const emptyMsg = document.createElement('p');
+        emptyMsg.className = 'notes-empty';
+        emptyMsg.textContent = notesScope === 'course'
+            ? 'No notes captured in this course yet. Click Timestamp while watching to anchor notes to key moments.'
+            : 'No notes for this lesson yet. Click Timestamp or press Ctrl/⌘ + Enter to save a note.';
+        notesListEl.appendChild(emptyMsg);
         return;
     }
-    notes.forEach((note, noteIndex) => {
+
+    entries.forEach(({ videoId, videoIndex, videoTitle, note, noteIndex }) => {
         const div = document.createElement('div');
         div.className = 'note-item';
         div.innerHTML = `
-            <span class="note-timestamp"></span>
+            <div class="note-item-top">
+                <div class="note-meta-left">
+                    <span class="note-timestamp"></span>
+                    <span class="note-lesson-tag" style="display:none;"></span>
+                </div>
+                <div class="note-item-actions">
+                    <button type="button" class="note-edit-btn" title="Edit note">Edit</button>
+                    <button type="button" class="note-delete-btn" title="Delete note">×</button>
+                </div>
+            </div>
             <p class="note-text"></p>
-            <button class="note-delete-btn" title="Delete note">×</button>
         `;
+
         const timestamp = div.querySelector('.note-timestamp');
         const safeTime = typeof note.time === 'number' && Number.isFinite(note.time) && note.time >= 0 ? note.time : 0;
         timestamp.textContent = formatTime(safeTime);
-        timestamp.addEventListener('click', () => jumpToTime(safeTime));
-        div.querySelector('.note-text').textContent = note.text;
+        timestamp.addEventListener('click', () => {
+            if (videoIndex !== currentVideoIndex) {
+                loadSpecificVideo(videoIndex);
+                setTimeout(() => jumpToTime(safeTime), 700);
+            } else {
+                jumpToTime(safeTime);
+            }
+        });
+
+        if (notesScope === 'course') {
+            const lessonTag = div.querySelector('.note-lesson-tag');
+            lessonTag.textContent = `L${videoIndex + 1} · ${videoTitle || ''}`;
+            lessonTag.style.display = 'inline';
+        }
+
+        const textEl = div.querySelector('.note-text');
+        textEl.textContent = note.text;
+
+        div.querySelector('.note-edit-btn').addEventListener('click', () => {
+            if (div.querySelector('textarea')) return;
+            const editor = document.createElement('textarea');
+            editor.value = note.text;
+            editor.style.marginTop = '0.25rem';
+            textEl.style.display = 'none';
+            div.appendChild(editor);
+            editor.focus();
+
+            const finishEdit = (save) => {
+                if (save) {
+                    const updated = editor.value.trim();
+                    if (updated && courseData.notes[videoId]?.[noteIndex]) {
+                        courseData.notes[videoId][noteIndex].text = updated;
+                        syncCurrentCourseToStorage();
+                        showToast('Note updated', 'success');
+                    }
+                }
+                renderNotes();
+            };
+
+            editor.addEventListener('blur', () => finishEdit(true));
+            editor.addEventListener('keydown', ev => {
+                if ((ev.ctrlKey || ev.metaKey) && ev.key === 'Enter') {
+                    ev.preventDefault();
+                    editor.blur();
+                } else if (ev.key === 'Escape') {
+                    ev.preventDefault();
+                    finishEdit(false);
+                }
+            });
+        });
+
         div.querySelector('.note-delete-btn').addEventListener('click', () => {
-            const videoId = courseData.videos[currentVideoIndex].id;
+            if (!courseData.notes[videoId]) return;
             courseData.notes[videoId].splice(noteIndex, 1);
             syncCurrentCourseToStorage();
             renderNotes();
+            renderSidebar();
+            showToast('Note deleted', 'info');
         });
+
         notesListEl.appendChild(div);
     });
 }
@@ -1434,7 +1981,7 @@ function renderNotes() {
 function jumpToTime(time) {
     if (player && typeof player.seekTo === 'function') {
         player.seekTo(time, true);
-        player.playVideo();
+        if (typeof player.playVideo === 'function') player.playVideo();
     }
 }
 
@@ -1445,6 +1992,7 @@ function syncCurrentCourseToStorage() {
     savedData.courses[currentPlaylistId] = courseData;
     saveToLocalStorage();
 }
+
 function saveToLocalStorage() {
     if (dataRecoveryRequired) return;
     try {
@@ -1452,7 +2000,6 @@ function saveToLocalStorage() {
     } catch (e) {
         console.warn("localStorage quota exceeded", e);
     }
-    // Debounce cloud sync — max once per 60 seconds
     if (savedData.authLevel === 'cloud' && isFirebaseConfigured) {
         if (!cloudSyncTimer) {
             cloudSyncTimer = setTimeout(() => {
@@ -1466,7 +2013,6 @@ function saveToLocalStorage() {
     }
 }
 
-// Force immediate cloud sync (used on back button, logout, etc.)
 function forceCloudSync() {
     if (dataRecoveryRequired) return;
     if (cloudSyncTimer) { clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
@@ -1477,7 +2023,7 @@ function forceCloudSync() {
 }
 
 // ========================================
-//  UTILS
+//  STUDY GUIDE EXPORT & UTILS
 // ========================================
 document.getElementById('export-notes-btn').addEventListener('click', () => {
     exportCourseNotes(currentPlaylistId);
@@ -1487,24 +2033,34 @@ function exportCourseNotes(courseId) {
     const course = savedData.courses[courseId];
     if (!course) return;
 
+    const { totalVids, completed, percent } = getCourseMetrics(course);
     let md = `# ${course.title}\n`;
-    md += `*Generated by FocusTube Study Guide — ${new Date().toLocaleDateString()}*\n\n`;
+    md += `*Generated by FocusTube Study Guide — ${new Date().toLocaleDateString()}*  \n`;
+    md += `*Progress: ${completed}/${totalVids} lessons completed (${percent}%)*\n\n---\n\n`;
 
     let hasNotes = false;
-    course.videos.forEach((vid, idx) => {
-        const notes = course.notes[vid.id];
+    (course.videos || []).forEach((vid, idx) => {
+        const notes = course.notes?.[vid.id];
         if (notes && notes.length > 0) {
             hasNotes = true;
-            md += `## Lesson ${idx + 1}: ${vid.title}\n`;
+            const isDone = course.videosProgress?.[vid.id]?.completed;
+            md += `## ${isDone ? '[x]' : '[ ]'} Lesson ${idx + 1}: ${vid.title}\n\n`;
             notes.forEach(note => {
-                md += `- **[${formatTime(note.time)}]**: ${note.text}\n`;
+                const safeSecs = Math.max(0, Math.floor(Number(note.time) || 0));
+                const ytLink = FocusTubeSecurity.safeId(vid.id)
+                    ? `https://www.youtube.com/watch?v=${vid.id}&t=${safeSecs}s`
+                    : '';
+                const stamp = ytLink
+                    ? `[**${formatTime(safeSecs)}**](${ytLink})`
+                    : `**[${formatTime(safeSecs)}]**`;
+                md += `- ${stamp} — ${note.text}\n`;
             });
-            md += `\n---\n\n`;
+            md += `\n`;
         }
     });
 
     if (!hasNotes) {
-        alert("You haven't taken any notes for this course yet!");
+        showToast("No notes captured for this course yet.", "info");
         return;
     }
 
@@ -1512,18 +2068,28 @@ function exportCourseNotes(courseId) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${course.title.replace(/[^a-z0-9]/gi, '_')}_Notes.md`;
+    a.download = `${(course.title || 'Course').replace(/[^a-z0-9]/gi, '_')}_Study_Guide.md`;
     a.click();
     URL.revokeObjectURL(url);
+    showToast("Exported Markdown study guide", "success");
 }
 
 function formatTime(s) {
-    return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+    const total = Math.max(0, Math.floor(Number(s) || 0));
+    const hrs = Math.floor(total / 3600);
+    const mins = Math.floor((total % 3600) / 60);
+    const secs = String(total % 60).padStart(2, '0');
+    if (hrs > 0) {
+        return `${hrs}:${String(mins).padStart(2, '0')}:${secs}`;
+    }
+    return `${mins}:${secs}`;
 }
+
 function formatHoursMins(s) {
-    const h = Math.floor(s / 3600);
-    const m = Math.floor((s % 3600) / 60);
+    const total = Math.max(0, Math.floor(Number(s) || 0));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
     if (h > 0) return `${h}h ${m}m`;
     if (m > 0) return `${m}m`;
-    return `${s}s`;
-                }
+    return `${total}s`;
+}
