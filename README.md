@@ -26,7 +26,7 @@ Turn any YouTube playlist into a distraction-free course with progress tracking 
 - YouTube IFrame API
 - Canvas Confetti (CDN)
 - No frontend framework or build step
-- Firebase Authentication and Firestore for optional cloud sync and shared courses
+- Firebase Authentication and Firestore for optional personal cloud sync
 
 ## License
 
@@ -36,16 +36,16 @@ MIT
 
 Shared-course creation and access are temporarily paused in this patch. The previous implementation stored passwords with course content and checked them in the browser. They were not meaningful access control. Existing records and old clients remain exposed if the deployed Firestore rules still allow reads. Secure password-protected sharing needs trusted server-side checks, restricted Firestore rules, and migration of existing records; frontend hashing alone does not fix it.
 
-The Firebase browser configuration is public configuration, not an authorization mechanism. Firestore rules must restrict each user's learning record to that user. The deployed rules have not been verified by this patch.
+The Firebase browser configuration is public configuration, not an authorization mechanism. Firestore rules must restrict each user's learning record to that user.
 
 Backups are plaintext JSON containing learning data and notes. Store them privately. Imported backups are validated before replacing data; links and authentication state cannot be chosen by a backup. Third-party scripts remain a separate supply-chain risk.
 
 ## Tests
 
-Run `node --test tests/security.test.cjs` and `node --check main.js`. Browser regression tests in `tests/browser-security.cjs` use Playwright installed outside the project and a stubbed Firebase/YouTube environment. They never contact the production database.
+Run `node --test tests/security.test.cjs tests/config.test.cjs` and `node --check config.js security.js main.js`. Browser regression tests in `tests/browser-security.cjs` use Playwright installed outside the project and a stubbed Firebase/YouTube environment. They never contact the production database.
 
-### Required server-side containment (not deployed by this patch)
+### Required server-side containment (`firestore.rules`)
 
-`firestore.rules.proposed` is a proposed complete ruleset for the two collections observed in this repository. Review the currently deployed rules and other consumers first. It denies all shared-course reads and writes, including old clients, while allowing a signed-in user to read/write only their own learning record. The default denies unknown collections. Do not deploy blindly if other applications use this Firebase project.
+`firestore.rules` (configured via `firebase.json`) defines the ruleset for the two collections observed in this repository. Review the currently deployed rules and other consumers first. It denies all shared-course reads and writes, including old clients, while allowing a signed-in user to read/write only their own learning record. The default denies unknown collections. Do not deploy blindly if other applications use this Firebase project.
 
-Deploy reviewed rules through the Firebase console or authorized tooling. Verify owner-only learning sync still works and unauthenticated/other-user reads fail. Review existing shared-course records, remove plaintext passwords through an approved cleanup, and rotate any passwords that were reused. The client patch does not perform this migration or delete records.
+Deploy reviewed rules through the Firebase console or `firebase deploy --only firestore:rules`. Verify owner-only learning sync still works and unauthenticated/other-user reads fail. Review existing shared-course records, remove plaintext passwords through an approved cleanup, and rotate any passwords or exposed API keys that were reused. The client patch does not perform this migration or delete records.

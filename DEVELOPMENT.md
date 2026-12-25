@@ -19,35 +19,27 @@ To enable cloud sync:
    - Navigate to Project Settings > Your apps > Web app
    - Copy your config values
 
-2. **Set Environment Variables**
-   ```bash
-   # Copy the template
-   cp .env.example .env
-   
-   # Edit .env with your Firebase values
-   # VITE_FIREBASE_API_KEY=your_api_key_here
-   # VITE_FIREBASE_AUTH_DOMAIN=your_project.firebaseapp.com
-   # ... etc
+2. **Provide Browser Configuration (`window.__FIREBASE_CONFIG__`)**
+   FocusTube runs directly in the browser with no bundler step, and [`config.js`](./config.js) resolves Firebase settings from `window.__FIREBASE_CONFIG__` (or `process.env.VITE_FIREBASE_*` in Node/build tooling).
+
+   For local development, set `window.__FIREBASE_CONFIG__` before `config.js` loads (for example via a gitignored `config.local.js` included locally or injected by your hosting platform):
+
+   ```javascript
+   // config.local.js (gitignored — do not commit)
+   window.__FIREBASE_CONFIG__ = {
+     apiKey: "your_api_key_here",
+     authDomain: "your_project.firebaseapp.com",
+     projectId: "your_project_id",
+     storageBucket: "your_project.appspot.com",
+     messagingSenderId: "your_sender_id",
+     appId: "your_app_id",
+     measurementId: "your_measurement_id" // optional
+   };
    ```
 
-3. **Create a `config.html` file** in your project root to inject env vars into the browser:
-
-   ```html
-   <!-- config.html -->
-   <script>
-     // Set window.__FIREBASE_CONFIG__ from environment or local storage
-     const envConfig = {
-       apiKey: localStorage.getItem('firebase_api_key'),
-       authDomain: localStorage.getItem('firebase_auth_domain'),
-       projectId: localStorage.getItem('firebase_project_id'),
-       storageBucket: localStorage.getItem('firebase_storage_bucket'),
-       messagingSenderId: localStorage.getItem('firebase_messaging_sender_id'),
-       appId: localStorage.getItem('firebase_app_id'),
-       measurementId: localStorage.getItem('firebase_measurement_id'),
-     };
-     
-     window.__FIREBASE_CONFIG__ = envConfig;
-   </script>
+   If you use a build or deployment script that reads environment variables, copy `.env.example` to `.env` (also gitignored):
+   ```bash
+   cp .env.example .env
    ```
 
 ### 3. Run Locally
@@ -83,17 +75,17 @@ npx http-server
 
 ## Security Checklist
 
-- [ ] Never commit `.env` file (already in `.gitignore`)
+- [ ] Never commit `.env` or `config.local.js` (already in `.gitignore`)
 - [ ] Don't share Firebase credentials in PRs or issues
 - [ ] Rotate Firebase keys if accidentally exposed
 - [ ] Review `.env.example` — it contains only placeholders
-- [ ] Read `SECURITY.md` for best practices
+- [ ] Deploy `firestore.rules` and read `SECURITY.md` for best practices
 
 ## Troubleshooting
 
 ### Firebase Not Initializing
 - Check browser console (F12) for errors
-- Verify `.env` or `config.html` has correct values
+- Verify `window.__FIREBASE_CONFIG__` (or `config.local.js`) defines `apiKey`, `authDomain`, `projectId`, and `appId`
 - Firebase is optional — app still works without it
 
 ### Playlist Import Fails
@@ -111,11 +103,15 @@ npx http-server
 ```
 FocusTube/
 ├── index.html          Main app file
-├── main.js             Core logic (~64KB)
-├── style.css           Styling (~39KB)
-├── config.js           Firebase config loader
+├── config.js           Browser/Node Firebase config loader
+├── security.js         Input & backup data validation
+├── main.js             Core application logic
+├── style.css           Styling
+├── firestore.rules     Firestore security rules (owner-only sync, sharing denied)
+├── firebase.json       Firebase CLI configuration for rules deployment
+├── tests/              Unit and browser security regression tests
 ├── .env.example        Template for environment variables
-├── .gitignore          Git ignore rules (protects .env)
+├── .gitignore          Git ignore rules (protects .env & config.local.js)
 ├── SECURITY.md         Security guidelines
 ├── README.md           Feature documentation
 └── DEVELOPMENT.md      This file

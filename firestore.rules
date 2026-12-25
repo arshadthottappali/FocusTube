@@ -1,0 +1,20 @@
+// Firestore Security Rules for FocusTube
+// Compare with currently deployed rules and other project consumers before deploying.
+// Enforces owner-only access on /users/{uid} and denies all shared-course and unknown collections.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow write: if request.auth != null
+                   && request.auth.uid == uid
+                   && (!(request.resource != null) || request.resource.data.courses is map);
+    }
+    match /shared_courses/{courseId} {
+      allow read, write: if false;
+    }
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
