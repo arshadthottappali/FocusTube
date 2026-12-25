@@ -29,18 +29,24 @@ try {
 let courseData = { id: "", title: "", videos: [], videosProgress: {}, notes: {} };
 
 // --- Firebase Config Object ---
-// Load from environment variables (see .env.example and SECURITY.md)
-const firebaseConfig = {
-  apiKey: window.__FIREBASE_CONFIG__?.apiKey,
-  authDomain: window.__FIREBASE_CONFIG__?.authDomain,
-  projectId: window.__FIREBASE_CONFIG__?.projectId,
-  storageBucket: window.__FIREBASE_CONFIG__?.storageBucket,
-  messagingSenderId: window.__FIREBASE_CONFIG__?.messagingSenderId,
-  appId: window.__FIREBASE_CONFIG__?.appId,
-  measurementId: window.__FIREBASE_CONFIG__?.measurementId,
-};
-
-const isFirebaseConfigured = Object.values(firebaseConfig).every(val => val && val.length > 0);
+// Loaded via config.js from window.__FIREBASE_CONFIG__ (see DEVELOPMENT.md and SECURITY.md)
+const resolvedConfig = typeof FocusTubeConfig !== 'undefined'
+    ? FocusTubeConfig.resolveFirebaseConfig()
+    : {
+        firebaseConfig: {
+            apiKey: window.__FIREBASE_CONFIG__?.apiKey,
+            authDomain: window.__FIREBASE_CONFIG__?.authDomain,
+            projectId: window.__FIREBASE_CONFIG__?.projectId,
+            storageBucket: window.__FIREBASE_CONFIG__?.storageBucket,
+            messagingSenderId: window.__FIREBASE_CONFIG__?.messagingSenderId,
+            appId: window.__FIREBASE_CONFIG__?.appId,
+            measurementId: window.__FIREBASE_CONFIG__?.measurementId,
+        },
+        isFirebaseConfigured: ['apiKey', 'authDomain', 'projectId', 'appId'].every(
+            key => typeof window.__FIREBASE_CONFIG__?.[key] === 'string' && window.__FIREBASE_CONFIG__[key].trim().length > 0
+        )
+    };
+const { firebaseConfig, isFirebaseConfigured } = resolvedConfig;
 
 if (isFirebaseConfigured) {
   try {
@@ -54,10 +60,21 @@ if (isFirebaseConfigured) {
   console.warn('ℹ️ Firebase is not configured. Cloud sync will be disabled. See SECURITY.md for setup instructions.');
 }
 
+function getCurrentFirebaseUser() {
+    try {
+        if (typeof firebase !== 'undefined' && typeof firebase.auth === 'function') {
+            return firebase.auth().currentUser || null;
+        }
+    } catch (err) {
+        // Default Firebase app is not initialized when running in offline mode.
+    }
+    return null;
+}
+
 const AuthService = {
     loginWithGoogle: async () => {
         if (!isFirebaseConfigured) {
-            alert("Firebase is not configured yet! Please create a Firebase project and paste the config keys in main.js.");
+            alert("Cloud sync is not configured for this deployment. You can continue learning offline, or see DEVELOPMENT.md and SECURITY.md to configure Firebase.");
             return;
         }
         const provider = new firebase.auth.GoogleAuthProvider();
@@ -537,7 +554,7 @@ restoreInput.addEventListener('change', (e) => {
         try {
             const importedData = FocusTubeSecurity.normalizeData(JSON.parse(event.target.result));
             // A backup cannot choose authentication state or an executable support link.
-            importedData.authLevel = firebase.auth().currentUser ? 'cloud' : 'local';
+            importedData.authLevel = getCurrentFirebaseUser() ? 'cloud' : 'local';
 
             if (confirm("⚠️ This will OVERWRITE all your current courses and notes. Are you sure you want to restore this backup?")) {
                 savedData = importedData;
@@ -667,25 +684,12 @@ const creatorResult = document.getElementById('creator-result');
 const shareLinkOutput = document.getElementById('share-link-output');
 const copyLinkBtn = document.getElementById('copy-link-btn');
 
-// --- Shared Course Modal Elements ---
-const sharedCourseModal = document.getElementById('shared-course-modal');
-const sharedCourseTitle = document.getElementById('shared-course-title');
-const sharedCourseMeta = document.getElementById('shared-course-meta');
-const sharedPasswordSection = document.getElementById('shared-password-section');
-const sharedPasswordInput = document.getElementById('shared-password-input');
-const sharedErrorMsg = document.getElementById('shared-error-msg');
-const sharedAccessBtn = document.getElementById('shared-access-btn');
-const sharedCancelBtn = document.getElementById('shared-cancel-btn');
-
-let pendingSharedCourse = null; // stores loaded shared course data
-let pendingSharedCourseId = null;
-
 // No creator sign-in is needed while sharing is paused.
 if (creatorGoogleBtn) creatorGoogleBtn.disabled = true;
 
 // Update creator tab when auth changes -> now initCreatorDashboard
 async function initCreatorDashboard() {
-    const user = firebase.auth().currentUser;
+    const user = getCurrentFirebaseUser();
     if (!user) {
         show(landingScreen);
         creatorTab.click();
@@ -798,24 +802,6 @@ async function checkForSharedCourse() {
     alert(SHARING_PAUSED_MESSAGE);
     window.history.replaceState({}, '', window.location.pathname);
     return false;
-}
-
-// Defense in depth if stale UI is still present.
-if (sharedAccessBtn) {
-    sharedAccessBtn.disabled = true;
-}
-
-// Shared: Cancel button
-if (sharedCancelBtn) {
-    sharedCancelBtn.addEventListener('click', () => {
-        sharedCourseModal.classList.remove('active');
-        window.history.replaceState({}, '', window.location.pathname);
-        if (!savedData.userName) {
-            show(landingScreen);
-        } else {
-            renderDashboard();
-        }
-    });
 }
 
 // ========================================
@@ -1471,7 +1457,7 @@ function saveToLocalStorage() {
         if (!cloudSyncTimer) {
             cloudSyncTimer = setTimeout(() => {
                 cloudSyncTimer = null;
-                const user = firebase.auth().currentUser;
+                const user = getCurrentFirebaseUser();
                 if (user) {
                     AuthService.syncDataToCloud(user.uid);
                 }
@@ -1485,7 +1471,7 @@ function forceCloudSync() {
     if (dataRecoveryRequired) return;
     if (cloudSyncTimer) { clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
     if (savedData.authLevel === 'cloud' && isFirebaseConfigured) {
-        const user = firebase.auth().currentUser;
+        const user = getCurrentFirebaseUser();
         if (user) AuthService.syncDataToCloud(user.uid);
     }
 }

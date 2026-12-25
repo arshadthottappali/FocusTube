@@ -1,31 +1,57 @@
 // ========================================
 // Firebase Configuration Loader
 // ========================================
-// This module loads Firebase config from environment variables
-// or throws an error if running without proper configuration.
+// Shared by the browser (window.FocusTubeConfig) and Node tests (CommonJS).
+(function (root) {
+    'use strict';
 
-const firebaseConfig = {
-  apiKey: process.env.VITE_FIREBASE_API_KEY || window.__FIREBASE_CONFIG__?.apiKey,
-  authDomain: process.env.VITE_FIREBASE_AUTH_DOMAIN || window.__FIREBASE_CONFIG__?.authDomain,
-  projectId: process.env.VITE_FIREBASE_PROJECT_ID || window.__FIREBASE_CONFIG__?.projectId,
-  storageBucket: process.env.VITE_FIREBASE_STORAGE_BUCKET || window.__FIREBASE_CONFIG__?.storageBucket,
-  messagingSenderId: process.env.VITE_FIREBASE_MESSAGING_SENDER_ID || window.__FIREBASE_CONFIG__?.messagingSenderId,
-  appId: process.env.VITE_FIREBASE_APP_ID || window.__FIREBASE_CONFIG__?.appId,
-  measurementId: process.env.VITE_FIREBASE_MEASUREMENT_ID || window.__FIREBASE_CONFIG__?.measurementId,
-};
+    const REQUIRED_KEYS = ['apiKey', 'authDomain', 'projectId', 'appId'];
+    const PLACEHOLDERS = new Set([
+        'your_api_key_here',
+        'your_project.firebaseapp.com',
+        'your_project_id',
+        'your_project.appspot.com',
+        'your_sender_id',
+        'your_app_id',
+        'your_measurement_id'
+    ]);
 
-// Validate that Firebase config is available
-const isFirebaseConfigured = Object.values(firebaseConfig).every(val => val && val.length > 0);
+    function cleanValue(val) {
+        if (typeof val !== 'string') return undefined;
+        const trimmed = val.trim();
+        if (!trimmed || PLACEHOLDERS.has(trimmed)) return undefined;
+        return trimmed;
+    }
 
-if (!isFirebaseConfigured) {
-  console.warn(
-    'ℹ️  Firebase is not configured. Cloud sync will be disabled.\n' +
-    'To enable cloud sync, add your Firebase credentials:\n' +
-    '  1. Create a .env file in the project root\n' +
-    '  2. Copy the template from .env.example\n' +
-    '  3. Add your Firebase Project values from https://console.firebase.google.com\n' +
-    '  4. Restart your dev server'
-  );
-}
+    function resolveFirebaseConfig(options = {}) {
+        const browserCfg = options.browserConfig ?? (root && root.__FIREBASE_CONFIG__) ?? {};
+        const env = options.env ?? (typeof process !== 'undefined' && process && process.env ? process.env : {});
 
-export { firebaseConfig, isFirebaseConfigured };
+        const firebaseConfig = {
+            apiKey: cleanValue(browserCfg.apiKey) || cleanValue(env.VITE_FIREBASE_API_KEY) || cleanValue(env.FIREBASE_API_KEY),
+            authDomain: cleanValue(browserCfg.authDomain) || cleanValue(env.VITE_FIREBASE_AUTH_DOMAIN) || cleanValue(env.FIREBASE_AUTH_DOMAIN),
+            projectId: cleanValue(browserCfg.projectId) || cleanValue(env.VITE_FIREBASE_PROJECT_ID) || cleanValue(env.FIREBASE_PROJECT_ID),
+            storageBucket: cleanValue(browserCfg.storageBucket) || cleanValue(env.VITE_FIREBASE_STORAGE_BUCKET) || cleanValue(env.FIREBASE_STORAGE_BUCKET),
+            messagingSenderId: cleanValue(browserCfg.messagingSenderId) || cleanValue(env.VITE_FIREBASE_MESSAGING_SENDER_ID) || cleanValue(env.FIREBASE_MESSAGING_SENDER_ID),
+            appId: cleanValue(browserCfg.appId) || cleanValue(env.VITE_FIREBASE_APP_ID) || cleanValue(env.FIREBASE_APP_ID),
+            measurementId: cleanValue(browserCfg.measurementId) || cleanValue(env.VITE_FIREBASE_MEASUREMENT_ID) || cleanValue(env.FIREBASE_MEASUREMENT_ID)
+        };
+
+        const isFirebaseConfigured = REQUIRED_KEYS.every(key => Boolean(firebaseConfig[key]));
+
+        return { firebaseConfig, isFirebaseConfigured };
+    }
+
+    const resolved = resolveFirebaseConfig();
+    const api = {
+        ...resolved,
+        REQUIRED_KEYS,
+        resolveFirebaseConfig
+    };
+
+    if (typeof module !== 'undefined' && module.exports) {
+        module.exports = api;
+    } else if (root) {
+        root.FocusTubeConfig = api;
+    }
+})(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -70,6 +70,11 @@ const ytStub = `window.YT={Player:function(){return {getCurrentTime:()=>0,getDur
         assert.equal(alerts.length,1); assert.ok(alerts[0].includes('temporarily unavailable'));
         assert.equal(new URL(page.url()).search,'');
         await page.evaluate(()=>AuthService.syncDataToCloud('test-owner'));
+        assert.equal(await page.evaluate(()=>window.__cloudWrites.length),0);
+        await page.addInitScript(()=>{window.__FIREBASE_CONFIG__={apiKey:'stub-key',authDomain:'stub.firebaseapp.com',projectId:'stub-project',appId:'1:000:web:stub'};});
+        await page.reload();
+        await page.waitForSelector('#welcome-screen.active');
+        await page.evaluate(()=>AuthService.syncDataToCloud('test-owner'));
         assert.equal(await page.evaluate(()=>window.__cloudWrites[0].uid),'test-owner');
         // Exercise real backup input: invalid data must not replace local state.
         const before = await page.evaluate(()=>localStorage.getItem('playlearn_data'));

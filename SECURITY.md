@@ -8,37 +8,44 @@ Firebase API keys should **never** be committed to version control. They contain
 ### How to Securely Configure Firebase
 
 #### Option 1: Local Development (Recommended for Development)
-1. Copy `.env.example` to `.env` in your project root
+Since FocusTube runs directly in the browser without a bundler:
+1. Define `window.__FIREBASE_CONFIG__` in an untracked local script (or copy `.env.example` to `.env` if using a build/injection script)
 2. Fill in your Firebase credentials from [Firebase Console](https://console.firebase.google.com)
-3. The `.env` file is in `.gitignore` — it will never be committed
+3. Both `.env` and `config.local.js` are listed in `.gitignore` — never commit real project credentials
 
 ```bash
 # .env (local only, never committed)
-VITE_FIREBASE_API_KEY=AIzaSyBJF3av9wODz8r_tu-xwdvZ1Y8tjcI0nnc
-VITE_FIREBASE_AUTH_DOMAIN=focustube1-36ac7.firebaseapp.com
-# ... other values
+VITE_FIREBASE_API_KEY=your_api_key_here
+VITE_FIREBASE_AUTH_DOMAIN=your_project.firebaseapp.com
+# ... other values from .env.example
 ```
 
 #### Option 2: Environment Variables in Production
-When deploying, set environment variables in your hosting platform:
+When deploying, inject `window.__FIREBASE_CONFIG__` at deploy time or set environment variables in your hosting platform:
 - **Vercel**: Project Settings > Environment Variables
 - **Netlify**: Site Settings > Build & Deploy > Environment
-- **Firebase Hosting**: Use `.env.production` for build-time variables
+- **Firebase Hosting**: Serve Firebase config via hosting init or deploy-time config
 
-#### Option 3: Firebase Security Rules Only (Recommended for Public Apps)
-If you're building a public app where credentials exposure is unavoidable:
-1. Use **Firebase Security Rules** to restrict access strictly
+#### Option 3: Firebase Security Rules Only (Required for All Deployments)
+Firebase web configuration values identify your Firebase project to the client SDK and are **not** a substitute for server-side access control:
+1. Deploy [`firestore.rules`](./firestore.rules) to restrict each `/users/{uid}` document strictly to its authenticated owner and deny `/shared_courses/{courseId}` plus unknown collections
 2. Disable sensitive operations in client code
 3. Monitor Firebase console for unusual activity
 4. Set up billing alerts to catch abuse early
 
-**Example Security Rule** (Firestore):
+**Firestore Security Rules** (`firestore.rules`):
 ```javascript
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /users/{userId} {
-      allow read, write: if request.auth.uid == userId;
+    match /users/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+    match /shared_courses/{courseId} {
+      allow read, write: if false;
+    }
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }

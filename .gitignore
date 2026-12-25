@@ -1,7 +1,9 @@
-# Environment variables (never commit sensitive credentials)
+# Environment variables & local Firebase config (never commit sensitive credentials)
 .env
 .env.local
 .env.*.local
+config.local.js
+config.html
 
 # Node modules
 node_modules/
