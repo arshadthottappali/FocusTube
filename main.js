@@ -258,15 +258,15 @@ function updateAuthUI(user) {
         if (loginSyncBtn) loginSyncBtn.style.display = 'none';
         if (logoutBtn) logoutBtn.style.display = 'flex';
         if (profileAuthStat) {
-            profileAuthStat.innerText = 'Cloud Synced ✓';
-            profileAuthStat.style.color = 'var(--green)';
+            profileAuthStat.innerText = 'Cloud Synced';
+            profileAuthStat.style.color = 'var(--color-link)';
         }
     } else {
         if (loginSyncBtn) loginSyncBtn.style.display = 'flex';
         if (logoutBtn) logoutBtn.style.display = 'none';
         if (profileAuthStat) {
             profileAuthStat.innerText = 'Local Session';
-            profileAuthStat.style.color = 'var(--accent)';
+            profileAuthStat.style.color = 'var(--color-link)';
         }
     }
 }
@@ -379,7 +379,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     const savedNotesLayout = localStorage.getItem('playlearn_notes_layout') || 'side';
     if (savedNotesLayout === 'bottom') {
         courseScreen?.classList.add('notes-bottom');
-        if (toggleNotesLayoutBtn) toggleNotesLayoutBtn.textContent = '◫ Side Notes';
+        if (toggleNotesLayoutBtn) toggleNotesLayoutBtn.textContent = 'Side Notes';
     }
 
     const cloudHint = document.getElementById('cloud-config-hint');
@@ -468,12 +468,11 @@ document.addEventListener('keydown', (e) => {
 //  UNIFIED THEME TOGGLE (ALL 4 SCREENS)
 // ========================================
 function applyThemeUI(theme) {
-    const label = theme === 'light' ? '🌙 Dark' : '☀️ Light';
-    const compact = theme === 'light' ? '🌙' : '☀️';
+    const label = theme === 'light' ? 'Dark' : 'Light';
     if (themeToggle) themeToggle.textContent = label;
     if (landingThemeToggle) landingThemeToggle.textContent = label;
     if (creatorThemeToggle) creatorThemeToggle.textContent = label;
-    if (courseThemeToggle) courseThemeToggle.textContent = compact;
+    if (courseThemeToggle) courseThemeToggle.textContent = label;
 }
 
 function toggleTheme() {
@@ -595,10 +594,10 @@ resetDataBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     if (!resetPending) {
         resetPending = true;
-        resetDataBtn.textContent = '⚠️ Click again to confirm';
+        resetDataBtn.textContent = 'Click again to confirm';
         setTimeout(() => {
             resetPending = false;
-            resetDataBtn.textContent = '🗑️ Reset All Data';
+            resetDataBtn.textContent = 'Reset All Data';
         }, 3000);
     } else {
         stopProgressTracker();
@@ -987,7 +986,7 @@ function renderDashboard() {
 
     // Support Link Footer (always show hardcoded developer link)
     footerSupportLink.href = FocusTubeSecurity.SUPPORT_URL;
-    footerSupportLink.textContent = '☕ Support the Developer';
+    footerSupportLink.textContent = 'Support the Developer ›';
 
     // Topbar stats
     const maxLimit = savedData.maxCourses || 5;
@@ -1026,11 +1025,11 @@ function renderCourseGrid() {
         const empty = document.createElement('div');
         empty.className = 'empty-state';
         empty.innerHTML = `
-            <h3>Your study workspace is ready</h3>
-            <p>Import any public YouTube playlist to watch distraction-free, track progress per lesson, and capture timestamped notes.</p>
+            <h3>Your study library is empty.</h3>
+            <p>Import any public YouTube playlist to watch distraction-free, track completion per lesson, and capture timestamped notes.</p>
             <div class="empty-state-actions">
                 <button type="button" class="btn-primary empty-import-btn">+ Import Playlist</button>
-                <button type="button" class="btn-ghost empty-sample-btn">✨ Load Sample Course</button>
+                <button type="button" class="btn-secondary-pill empty-sample-btn">Load Sample Course</button>
             </div>
         `;
         empty.querySelector('.empty-import-btn').addEventListener('click', () => openImportDrawer(false));
@@ -1059,10 +1058,10 @@ function renderCourseGrid() {
         const noMatch = document.createElement('div');
         noMatch.className = 'empty-state';
         noMatch.innerHTML = `
-            <h3>No matching courses</h3>
+            <h3>No matching courses.</h3>
             <p>Try clearing your search or switching the status filter.</p>
             <div class="empty-state-actions">
-                <button type="button" class="btn-ghost reset-filter-btn">Reset Filters</button>
+                <button type="button" class="btn-secondary-pill btn-sm reset-filter-btn">Reset Filters</button>
             </div>
         `;
         noMatch.querySelector('.reset-filter-btn').addEventListener('click', () => {
@@ -1123,12 +1122,12 @@ function renderCourseGrid() {
 
         const statusPill = card.querySelector('.status-pill');
         if (isDone) {
-            statusPill.textContent = '✓ Completed';
+            statusPill.textContent = 'Completed';
             statusPill.classList.add('done-pill');
         } else if (completed > 0 || percent > 0) {
             statusPill.textContent = 'In Progress';
         } else {
-            statusPill.textContent = 'Ready';
+            statusPill.textContent = 'New';
         }
 
         card.querySelector('.count-pill').textContent = `${totalVids} ${totalVids === 1 ? 'lesson' : 'lessons'}`;
@@ -1148,7 +1147,7 @@ function renderCourseGrid() {
 
         const notesSuffix = noteCount > 0 ? ` · ${noteCount} ${noteCount === 1 ? 'note' : 'notes'}` : '';
         card.querySelector('.meta-summary').textContent = `${completed}/${totalVids} done${notesSuffix}`;
-        card.querySelector('.card-resume-label').textContent = isDone ? 'Review →' : (completed > 0 ? 'Continue →' : 'Start →');
+        card.querySelector('.card-resume-label').textContent = isDone ? 'Review ›' : (completed > 0 ? 'Continue ›' : 'Start ›');
 
         // Delete — two-click safety
         const delBtn = card.querySelector('.delete-btn');
@@ -1324,7 +1323,7 @@ function loadCourseUI(playlistId, optionalName) {
     sidebarTitle.innerText = courseData.title;
     updateActiveLessonHeader();
     show(courseScreen);
-    videoListEl.innerHTML = '<li class="video-item" style="justify-content:center;color:var(--text-tertiary);padding:2rem;">Loading playlist…</li>';
+    videoListEl.innerHTML = '<li class="video-item" style="justify-content:center;color:var(--color-ink-muted-48);padding:2rem;">Loading playlist…</li>';
     initPlaylistPlayer(playlistId);
 }
 
@@ -1333,13 +1332,13 @@ function loadCourseUI(playlistId, optionalName) {
 // ========================================
 toggleSidebarBtn?.addEventListener('click', () => {
     const collapsed = courseScreen.classList.toggle('sidebar-collapsed');
-    toggleSidebarBtn.textContent = collapsed ? '☰ Show Lessons' : '☰ Lessons';
+    toggleSidebarBtn.textContent = collapsed ? 'Show Curriculum' : 'Curriculum';
 });
 
 toggleNotesLayoutBtn?.addEventListener('click', () => {
     const isBottom = courseScreen.classList.toggle('notes-bottom');
     localStorage.setItem('playlearn_notes_layout', isBottom ? 'bottom' : 'side');
-    toggleNotesLayoutBtn.textContent = isBottom ? '◫ Side Notes' : '◫ Bottom Notes';
+    toggleNotesLayoutBtn.textContent = isBottom ? 'Side Notes' : 'Bottom Notes';
 });
 
 prevVideoBtn?.addEventListener('click', () => {
@@ -1417,7 +1416,7 @@ function updateActiveLessonHeader() {
     if (toggleCompleteBtn) {
         const isDone = Boolean(currentVid && courseData.videosProgress?.[currentVid.id]?.completed);
         toggleCompleteBtn.disabled = total === 0;
-        toggleCompleteBtn.textContent = isDone ? '✓ Completed' : '○ Mark Done';
+        toggleCompleteBtn.textContent = isDone ? '✓ Completed' : 'Mark Done';
         toggleCompleteBtn.classList.toggle('is-complete', isDone);
     }
 }
@@ -1461,7 +1460,7 @@ function initPlaylistPlayer(playlistId) {
                     videoListEl.innerHTML = '';
                     const errLi = document.createElement('li');
                     errLi.className = 'video-item error';
-                    errLi.style.cssText = 'justify-content:center;color:var(--red);padding:2rem 1rem;text-align:center;';
+                    errLi.style.cssText = 'justify-content:center;color:var(--color-danger);padding:2rem 1rem;text-align:center;';
                     errLi.textContent = msg;
                     videoListEl.appendChild(errLi);
                 }
@@ -1629,7 +1628,7 @@ function renderSidebar() {
 
     if (videoListEl.children.length === 0 && lessonSearchQuery) {
         const emptyLi = document.createElement('li');
-        emptyLi.style.cssText = 'padding:1.5rem 1rem;text-align:center;color:var(--text-tertiary);font-size:0.8rem;';
+        emptyLi.style.cssText = 'padding:1.5rem 1rem;text-align:center;color:var(--color-ink-muted-48);font-size:0.85rem;';
         emptyLi.textContent = 'No lessons match your filter.';
         videoListEl.appendChild(emptyLi);
     }
@@ -1722,14 +1721,14 @@ function triggerCelebration() {
                 angle: 60,
                 spread: 55,
                 origin: { x: 0 },
-                colors: ['#128396', '#10b981', '#f59e0b']
+                colors: ['#0066cc', '#2997ff', '#d2d2d7']
             });
             confetti({
                 particleCount: 4,
                 angle: 120,
                 spread: 55,
                 origin: { x: 1 },
-                colors: ['#128396', '#10b981', '#f59e0b']
+                colors: ['#0066cc', '#2997ff', '#d2d2d7']
             });
 
             if (Date.now() < end) {
